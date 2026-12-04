@@ -48,6 +48,7 @@ export async function GET(req: NextRequest) {
       ? {
           id: true,
           skbnViewedAt: true,
+          skbn: true,
           nik: true,
           jenisSim: true,
           noSim: true,
@@ -99,8 +100,13 @@ export async function GET(req: NextRequest) {
     const vendorNameByEmail = new Map(vendors.filter((vendor) => vendor.email).map((vendor) => [vendor.email!, vendor.name]));
 
     const response = requests.map((request) => {
+      const candidate = request.candidate as (typeof request.candidate & { skbn?: string | null }) | null;
+      const safeCandidate = candidate && "skbn" in candidate
+        ? (({ skbn, ...details }) => ({ ...details, hasSkbn: Boolean(skbn) }))(candidate)
+        : candidate;
       const requestWithVendor = {
         ...request,
+        candidate: safeCandidate,
         vendorName: (request.vendorId ? vendorNameById.get(request.vendorId) : null)
           || (request.type === "VENDOR" ? vendorNameByEmail.get(request.email) : null)
           || null,
@@ -203,7 +209,7 @@ export async function PATCH(req: NextRequest) {
     if (accountReq.status !== "PENDING") {
       return NextResponse.json({ error: "Pengajuan ini sudah diproses" }, { status: 409 });
     }
-    if (accountReq.candidate && (!accountReq.candidate.skbn || !accountReq.candidate.skbnViewedAt)) {
+    if (accountReq.candidate?.skbn && !accountReq.candidate.skbnViewedAt) {
       return NextResponse.json({ error: "Buka file SKBN kandidat terlebih dahulu sebelum menyetujui atau menolak akun." }, { status: 409 });
     }
     if (accountReq.candidate && accountReq.candidate.status !== "TERPILIH") {
@@ -363,10 +369,12 @@ export async function PATCH(req: NextRequest) {
             mimeType: fullBodyImageMime[1],
             content: accountReq.candidate.fotoSeluruhBadan || "",
           } });
-          const skbnMime = accountReq.candidate.skbn?.match(/^data:(application\/pdf|image\/jpeg|image\/png);base64,/);
-          if (!skbnMime) throw new Error("Candidate SKBN has an invalid format");
-          await tx.mitraDocument.deleteMany({ where: { mitraProfileId: mitraProfile.id, name: "SKBN" } });
-          await tx.mitraDocument.create({ data: { mitraProfileId: mitraProfile.id, name: "SKBN", mimeType: skbnMime[1], content: accountReq.candidate.skbn!, reviewStatus: "APPROVED", viewedAt: new Date(), reviewedAt: new Date() } });
+          if (accountReq.candidate.skbn) {
+            const skbnMime = accountReq.candidate.skbn.match(/^data:(application\/pdf|image\/jpeg|image\/png);base64,/);
+            if (!skbnMime) throw new Error("Candidate SKBN has an invalid format");
+            await tx.mitraDocument.deleteMany({ where: { mitraProfileId: mitraProfile.id, name: "SKBN" } });
+            await tx.mitraDocument.create({ data: { mitraProfileId: mitraProfile.id, name: "SKBN", mimeType: skbnMime[1], content: accountReq.candidate.skbn, reviewStatus: "APPROVED", viewedAt: new Date(), reviewedAt: new Date() } });
+          }
           for (const [name, content] of [
             ["Form Interview", accountReq.candidate.formInterview],
             ["Hasil Tes Mengemudi", accountReq.candidate.hasilTesMengemudi],

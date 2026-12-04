@@ -18,7 +18,7 @@ interface CandidatePayload {
   fotoSim: string | null;
   skck: string;
   fotoSeluruhBadan: string;
-  skbn: string;
+  skbn: string | null;
   phone: string;
   email: string;
   alamat: string;
@@ -75,11 +75,12 @@ function isValidDocument(value: unknown): value is string {
 
 function isCandidatePayload(candidate: Record<string, unknown>): candidate is Record<string, unknown> & CandidatePayload {
   return [
-    "name", "nik", "fotoKtp", "fotoSeluruhBadan", "skck", "skbn", "phone", "email",
+    "name", "nik", "fotoKtp", "fotoSeluruhBadan", "skck", "phone", "email",
     "alamat", "kelurahan", "kecamatan", "kabKota", "provinsi",
     "domisiliAlamat", "domisiliKelurahan", "domisiliKecamatan", "domisiliKabKota",
     "domisiliProvinsi",
   ].every((field) => typeof candidate[field] === "string")
+    && (candidate.skbn == null || typeof candidate.skbn === "string")
     && typeof candidate.domisiliSesuaiKtp === "boolean"
     && (candidate.vendorEmployeeId === null || typeof candidate.vendorEmployeeId === "string");
 }
@@ -197,7 +198,7 @@ export async function POST(req: NextRequest) {
           where: {
             id: { in: employeeIds },
             vendorId,
-            status: "ACTIVE",
+            status: { in: ["ACTIVE", "INACTIVE"] },
             candidates: { none: { status: { in: ["KANDIDAT", "TERPILIH"] } } },
           },
         })
@@ -257,7 +258,10 @@ export async function POST(req: NextRequest) {
       if (!isNonEmptyString(candidate.name)) {
         return NextResponse.json({ error: "Nama Mitra wajib diisi." }, { status: 400 });
       }
-      if (typeof candidate.nik !== "string" || !/^\d{16}$/.test(candidate.nik.trim())) {
+      const employeeSource = typeof candidate.vendorEmployeeId === "string"
+        ? employeesById.get(candidate.vendorEmployeeId)
+        : null;
+      if (typeof candidate.nik !== "string" || (!/^\d{16}$/.test(candidate.nik.trim()) && candidate.nik !== employeeSource?.nik)) {
         return NextResponse.json({ error: "NIK KTP harus tepat 16 digit angka." }, { status: 400 });
       }
       if (!isValidImage(candidate.fotoKtp)) {
@@ -270,8 +274,8 @@ export async function POST(req: NextRequest) {
         if (typeof candidate.jenisSim !== "string" || !requiredSimTypes(osRequest.posisi).includes(candidate.jenisSim)) {
           return NextResponse.json({ error: `Pilih jenis SIM yang sesuai posisi: ${requiredSimTypes(osRequest.posisi).join(" atau ")}.` }, { status: 400 });
         }
-        if (typeof candidate.noSim !== "string" || !/^\d+$/.test(candidate.noSim.trim())) {
-          return NextResponse.json({ error: "No. SIM hanya boleh berisi angka." }, { status: 400 });
+        if (typeof candidate.noSim !== "string" || !/^\d+$/.test(candidate.noSim.trim()) || (candidate.noSim.trim().length > 16 && candidate.noSim !== employeeSource?.noSim)) {
+          return NextResponse.json({ error: "No. SIM hanya boleh angka dan maksimal 16 digit." }, { status: 400 });
         }
         if (!isValidImage(candidate.fotoSim)) {
           return NextResponse.json({ error: "Foto SIM wajib berupa JPG/PNG dan maksimal 5 MB." }, { status: 400 });
@@ -280,11 +284,11 @@ export async function POST(req: NextRequest) {
       if (!isValidSkck(candidate.skck)) {
         return NextResponse.json({ error: "SKCK wajib berupa PDF/JPG/PNG maksimal 5 MB." }, { status: 400 });
       }
-      if (!isValidSkck(candidate.skbn)) {
-        return NextResponse.json({ error: "SKBN wajib berupa PDF/JPG/PNG maksimal 5 MB." }, { status: 400 });
+      if (candidate.skbn != null && !isValidSkck(candidate.skbn)) {
+        return NextResponse.json({ error: "SKBN harus berupa PDF/JPG/PNG maksimal 5 MB." }, { status: 400 });
       }
-      if (typeof candidate.phone !== "string" || !/^08\d{8,12}$/.test(candidate.phone.trim())) {
-        return NextResponse.json({ error: "No. HP hanya boleh angka dan harus berformat 08xxxxxxxxxxxx." }, { status: 400 });
+      if (typeof candidate.phone !== "string" || (!/^08\d{8,13}$/.test(candidate.phone.trim()) && candidate.phone !== employeeSource?.phone)) {
+        return NextResponse.json({ error: "No. HP hanya boleh angka, berformat 08, dan maksimal 15 digit." }, { status: 400 });
       }
       if (!isNonEmptyString(candidate.email) || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(candidate.email.trim())) {
         return NextResponse.json({ error: "Email harus berformat nama@domain.com." }, { status: 400 });
@@ -391,7 +395,7 @@ export async function POST(req: NextRequest) {
       Buffer.from(candidate.fotoKtp.split(",")[1], "base64").length +
       (candidate.fotoSim ? Buffer.from(candidate.fotoSim.split(",")[1], "base64").length : 0)
         + Buffer.from(candidate.skck.split(",")[1], "base64").length
-      + Buffer.from(candidate.skbn.split(",")[1], "base64").length
+      + (candidate.skbn ? Buffer.from(candidate.skbn.split(",")[1], "base64").length : 0)
       + Buffer.from(candidate.fotoSeluruhBadan.split(",")[1], "base64").length
     ), 0);
     if (totalPhotoBytes > 15 * 1024 * 1024) {

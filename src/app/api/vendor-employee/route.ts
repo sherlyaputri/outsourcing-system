@@ -30,6 +30,7 @@ export async function GET(req: NextRequest) {
       where: {
         vendorId: session.user.vendorId,
         ...(availableOnly ? {
+          status: { in: ["ACTIVE", "INACTIVE"] },
           skck: { not: null },
           candidates: { none: { status: { in: ["KANDIDAT", "TERPILIH"] } } },
         } : {}),
@@ -84,7 +85,7 @@ export async function PATCH(req: NextRequest) {
     }
     const employee = await prisma.vendorEmployee.findFirst({
       where: { id: employeeId, vendorId: session.user.vendorId },
-      select: { id: true, skck: true, fotoKtp: true, fotoSim: true },
+      select: { id: true, skck: true, fotoKtp: true, fotoSim: true, nik: true, phone: true, noSim: true },
     });
     if (!employee) {
       return NextResponse.json({ error: "Data karyawan tidak ditemukan." }, { status: 404 });
@@ -94,16 +95,19 @@ export async function PATCH(req: NextRequest) {
     if (requiredFields.some((field) => !isNonEmptyString(body[field]))) {
       return NextResponse.json({ error: "Semua data karyawan wajib diisi." }, { status: 400 });
     }
-    if (!/^\d{16}$/.test(body.nik.trim())) {
+    const nikUnchanged = body.nik === employee.nik;
+    const phoneUnchanged = body.phone === employee.phone;
+    if (!/^\d{16}$/.test(body.nik.trim()) && !nikUnchanged) {
       return NextResponse.json({ error: "NIK KTP harus tepat 16 digit angka." }, { status: 400 });
     }
     const simProvided = Boolean(body.jenisSim || body.noSim || body.fotoSim);
     const simPhoto = body.fotoSim === undefined ? employee.fotoSim : body.fotoSim;
-    if (simProvided && (!isNonEmptyString(body.jenisSim) || !["A", "B1", "B2", "C", "D"].includes(body.jenisSim) || typeof body.noSim !== "string" || !/^\d+$/.test(body.noSim.trim()) || !isValidImage(simPhoto))) {
+    const noSimUnchanged = body.noSim === employee.noSim;
+    if (simProvided && (!isNonEmptyString(body.jenisSim) || !["A", "B1", "B2", "C", "D"].includes(body.jenisSim) || typeof body.noSim !== "string" || !/^\d+$/.test(body.noSim.trim()) || (body.noSim.trim().length > 16 && !noSimUnchanged) || !isValidImage(simPhoto))) {
       return NextResponse.json({ error: "Jika data SIM diisi, jenis, nomor, dan foto SIM wajib dilengkapi." }, { status: 400 });
     }
-    if (!/^08\d{8,12}$/.test(body.phone.trim())) {
-      return NextResponse.json({ error: "No. HP harus berformat 08xxxxxxxxxxxx." }, { status: 400 });
+    if (!/^08\d{8,13}$/.test(body.phone.trim()) && !phoneUnchanged) {
+      return NextResponse.json({ error: "No. HP harus berformat 08 dan maksimal 15 digit." }, { status: 400 });
     }
     const normalizedEmail = body.email.trim().toLowerCase();
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) {
@@ -154,10 +158,10 @@ export async function PATCH(req: NextRequest) {
       where: { id: employeeId },
       data: {
         name: body.name.trim(),
-        nik: body.nik.trim(),
+        nik: nikUnchanged ? employee.nik : body.nik.trim(),
         jenisSim: body.jenisSim ? body.jenisSim.trim() : null,
-        noSim: body.noSim ? body.noSim.trim() : null,
-        phone: body.phone.trim(),
+        noSim: noSimUnchanged ? employee.noSim : body.noSim ? body.noSim.trim() : null,
+        phone: phoneUnchanged ? employee.phone : body.phone.trim(),
         email: normalizedEmail,
         alamat: body.alamat.trim(),
         kelurahan: body.kelurahan.trim(),
@@ -216,11 +220,11 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "SKCK wajib berupa PDF/JPG/PNG maksimal 5 MB." }, { status: 400 });
     }
     const simProvided = Boolean(jenisSim || noSim || fotoSim);
-    if (simProvided && (!isNonEmptyString(jenisSim) || !["A", "B1", "B2", "C", "D"].includes(jenisSim) || typeof noSim !== "string" || !/^\d+$/.test(noSim.trim()) || !isValidImage(fotoSim))) {
+    if (simProvided && (!isNonEmptyString(jenisSim) || !["A", "B1", "B2", "C", "D"].includes(jenisSim) || typeof noSim !== "string" || !/^\d+$/.test(noSim.trim()) || noSim.trim().length > 16 || !isValidImage(fotoSim))) {
       return NextResponse.json({ error: "Jika data SIM diisi, jenis, nomor, dan foto SIM wajib dilengkapi." }, { status: 400 });
     }
-    if (typeof phone !== "string" || !/^08\d{8,12}$/.test(phone.trim())) {
-      return NextResponse.json({ error: "No. HP hanya boleh angka dan harus berformat 08xxxxxxxxxxxx." }, { status: 400 });
+    if (typeof phone !== "string" || !/^08\d{8,13}$/.test(phone.trim())) {
+      return NextResponse.json({ error: "No. HP hanya boleh angka, berformat 08, dan maksimal 15 digit." }, { status: 400 });
     }
     if (!isNonEmptyString(email) || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
       return NextResponse.json({ error: "Email harus berformat nama@domain.com." }, { status: 400 });

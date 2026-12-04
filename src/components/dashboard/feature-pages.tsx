@@ -152,6 +152,7 @@ interface AccountRequest {
   handler?: { name: string; role: string } | null;
   candidate?: {
     id: string;
+    hasSkbn?: boolean;
     skbnViewedAt?: string | null;
     nik?: string | null;
     fotoKtp?: string | null;
@@ -1118,6 +1119,7 @@ function DocumentFileInput({
   existingUrl,
   helpText,
   multiple = false,
+  onFileChange,
 }: {
   name: string;
   label: string;
@@ -1127,6 +1129,7 @@ function DocumentFileInput({
   existingUrl?: string | null;
   helpText?: string;
   multiple?: boolean;
+  onFileChange?: (file: File | null) => void;
 }) {
   const [selectedFile, setSelectedFile] = useState<string | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -1204,6 +1207,7 @@ function DocumentFileInput({
           className="hidden"
           onChange={(e) => {
             const files = e.target.files;
+            onFileChange?.(files?.[0] || null);
             if (files && files.length > 0) {
               if (multiple && files.length > 1) {
                 setSelectedFile(`${files.length} file dipilih`);
@@ -1744,6 +1748,70 @@ function CandidateFields({
 }) {
   const showSimFields = !position || needsSim(position);
   const simRequired = Boolean(position) && needsSim(position);
+  if (!includeBodyPhoto) {
+    return (
+      <fieldset className="grid gap-4 rounded-md border p-4 md:grid-cols-2">
+        <legend className="px-1 text-sm font-medium">Data kandidat {index + 1}</legend>
+        <label className="space-y-1 text-sm">Nama Mitra<RequiredMark />
+          <input className={fieldClass} value={candidate.name} onChange={(event) => update(index, "name", event.target.value)} required />
+        </label>
+        <div aria-hidden="true" />
+        <label className="space-y-1 text-sm">No. HP (maks. 15 digit)<RequiredMark />
+          <input className={fieldClass} type="text" inputMode="numeric" pattern="08[0-9]{8,13}" maxLength={15} placeholder="08xxxxxxxxxxxx" value={candidate.phone} onChange={(event) => update(index, "phone", event.target.value.replace(/\D/g, "").slice(0, 15))} required />
+        </label>
+        <label className="space-y-1 text-sm">Email (format: nama@domain.com)<RequiredMark />
+          <input className={fieldClass} type="email" placeholder="nama@domain.com" value={candidate.email} onChange={(event) => update(index, "email", event.target.value)} required />
+        </label>
+        <label className="space-y-1 text-sm">NIK KTP (16 digit angka)<RequiredMark />
+          <input className={fieldClass} type="text" inputMode="numeric" pattern="[0-9]{16}" maxLength={16} value={candidate.nik} onChange={(event) => update(index, "nik", event.target.value.replace(/\D/g, "").slice(0, 16))} required />
+        </label>
+        <DocumentFileInput name={`fotoKtp-${index}`} label="Upload KTP (JPG/PNG, maks. 5 MB)" accept="image/jpeg,image/png" required onFileChange={(file) => update(index, "fotoKtp", file)} />
+        {showSimFields && <>
+          <label className="space-y-1 text-sm">Jenis SIM<OptionalMark />
+            <select className={fieldClass} value={candidate.jenisSim} onChange={(event) => update(index, "jenisSim", event.target.value)}>
+              <option value="">Pilih jenis SIM</option>
+              {simTypesForPosition(position).map((kind) => <option key={kind} value={kind}>SIM {kind}</option>)}
+            </select>
+          </label>
+          <DocumentFileInput name={`fotoSim-${index}`} label="Upload SIM (JPG/PNG, maks. 5 MB)" accept="image/jpeg,image/png" onFileChange={(file) => update(index, "fotoSim", file)} />
+          <label className="space-y-1 text-sm">No. SIM (maks. 16 digit)<OptionalMark />
+            <input className={fieldClass} type="text" inputMode="numeric" maxLength={16} value={candidate.noSim} onChange={(event) => update(index, "noSim", event.target.value.replace(/\D/g, "").slice(0, 16))} />
+          </label>
+          <div aria-hidden="true" />
+        </>}
+        <div className="md:col-span-2">
+          <DocumentFileInput name={`skck-${index}`} label="SKCK (PDF/JPG/PNG, maks. 5 MB)" required onFileChange={(file) => update(index, "skck", file)} />
+        </div>
+        <div className="md:col-span-2">
+          <DocumentFileInput name={`skbn-${index}`} label="SKBN (PDF/JPG/PNG, maks. 5 MB)" onFileChange={(file) => update(index, "skbn", file)} />
+        </div>
+        <p className="text-sm font-medium md:col-span-2">Alamat sesuai KTP</p>
+        <RegionPicker
+          value={{ provinsi: candidate.provinsi, kabKota: candidate.kabKota, kecamatan: candidate.kecamatan, kelurahan: candidate.kelurahan }}
+          onChange={(field, value) => update(index, field, value)}
+        />
+        <label className="space-y-1 text-sm md:col-span-2">Alamat sesuai KTP<RequiredMark />
+          <input className={fieldClass} value={candidate.alamat} onChange={(event) => update(index, "alamat", event.target.value)} required />
+        </label>
+        <fieldset className="space-y-3 md:col-span-2">
+          <legend className="text-sm font-medium">Alamat domisili</legend>
+          <div className="flex flex-wrap gap-4 text-sm">
+            <label className="flex items-center gap-2"><input type="radio" name={`domisili-${index}`} value="SAMA" checked={candidate.domisiliSesuaiKtp === "SAMA"} onChange={() => update(index, "domisiliSesuaiKtp", "SAMA")} />Sesuai dengan KTP</label>
+            <label className="flex items-center gap-2"><input type="radio" name={`domisili-${index}`} value="BERBEDA" checked={candidate.domisiliSesuaiKtp === "BERBEDA"} onChange={() => update(index, "domisiliSesuaiKtp", "BERBEDA")} />Berbeda dengan KTP</label>
+          </div>
+          {candidate.domisiliSesuaiKtp === "BERBEDA" && <>
+            <RegionPicker
+              value={{ provinsi: candidate.domisiliProvinsi, kabKota: candidate.domisiliKabKota, kecamatan: candidate.domisiliKecamatan, kelurahan: candidate.domisiliKelurahan }}
+              onChange={(field, value) => update(index, `domisili${field[0].toUpperCase()}${field.slice(1)}` as keyof CandidateDraft, value)}
+            />
+            <label className="block space-y-1 text-sm">Alamat domisili<RequiredMark />
+              <input className={fieldClass} value={candidate.domisiliAlamat} onChange={(event) => update(index, "domisiliAlamat", event.target.value)} required />
+            </label>
+          </>}
+        </fieldset>
+      </fieldset>
+    );
+  }
   return (
     <fieldset className="grid gap-4 rounded-md border p-4 md:grid-cols-2">
       <legend className="px-1 text-sm font-medium">Data kandidat {index + 1}</legend>
@@ -1763,9 +1831,9 @@ function CandidateFields({
         <input className={fieldClass} type="text" inputMode="numeric" pattern="[0-9]{16}" maxLength={16} value={candidate.nik} onChange={(event) => update(index, "nik", event.target.value.replace(/\D/g, "").slice(0, 16))} required />
       </label>}
       {showSimFields && <>
-        <label className="space-y-1 text-sm">Upload SIM (JPG/PNG, maks. 5 MB){simRequired ? <RequiredMark /> : <OptionalMark />}
+        {includeBodyPhoto && <label className="space-y-1 text-sm">Upload SIM (JPG/PNG, maks. 5 MB){simRequired ? <RequiredMark /> : <OptionalMark />}
           <input className={fieldClass} type="file" accept="image/jpeg,image/png" onChange={(event) => update(index, "fotoSim", event.target.files?.[0] || null)} required={simRequired} />
-        </label>
+        </label>}
         <div className="space-y-2">
           <label className="block space-y-1 text-sm">Jenis SIM{simRequired ? <RequiredMark /> : <OptionalMark />}
             <select className={fieldClass} value={candidate.jenisSim} onChange={(event) => update(index, "jenisSim", event.target.value)} required={simRequired}>
@@ -1773,8 +1841,8 @@ function CandidateFields({
               {simTypesForPosition(position).map((kind) => <option key={kind} value={kind}>SIM {kind}</option>)}
             </select>
           </label>
-          <label className="block space-y-1 text-sm">No. SIM (hanya angka){simRequired ? <RequiredMark /> : <OptionalMark />}
-            <input className={fieldClass} type="text" inputMode="numeric" value={candidate.noSim} onChange={(event) => update(index, "noSim", event.target.value.replace(/\D/g, ""))} required={simRequired} />
+          <label className="block space-y-1 text-sm">No. SIM (maks. 16 digit){simRequired ? <RequiredMark /> : <OptionalMark />}
+            <input className={fieldClass} type="text" inputMode="numeric" maxLength={16} value={candidate.noSim} onChange={(event) => update(index, "noSim", event.target.value.replace(/\D/g, "").slice(0, 16))} required={simRequired} />
           </label>
         </div>
       </>}
@@ -1786,11 +1854,11 @@ function CandidateFields({
       <label className="space-y-1 text-sm md:col-span-2">SKCK (PDF/JPG/PNG, maks. 5 MB)<RequiredMark />
         <input className={fieldClass} type="file" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png" onChange={(event) => update(index, "skck", event.target.files?.[0] || null)} required />
       </label>
-      <label className="space-y-1 text-sm md:col-span-2">SKBN (PDF/JPG/PNG, maks. 5 MB)<RequiredMark />
-        <input className={fieldClass} type="file" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png" onChange={(event) => update(index, "skbn", event.target.files?.[0] || null)} required />
+      <label className="space-y-1 text-sm md:col-span-2">SKBN (PDF/JPG/PNG, maks. 5 MB)<OptionalMark />
+        <input className={fieldClass} type="file" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png" onChange={(event) => update(index, "skbn", event.target.files?.[0] || null)} />
       </label>
-      <label className="space-y-1 text-sm">No. HP (hanya angka: 08xxxxxxxxxxxx)<RequiredMark />
-        <input className={fieldClass} type="text" inputMode="numeric" pattern="08[0-9]{8,12}" maxLength={14} placeholder="08xxxxxxxxxxxx" value={candidate.phone} onChange={(event) => update(index, "phone", event.target.value.replace(/\D/g, "").slice(0, 14))} required />
+      <label className="space-y-1 text-sm">No. HP (maks. 15 digit)<RequiredMark />
+        <input className={fieldClass} type="text" inputMode="numeric" pattern="08[0-9]{8,13}" maxLength={15} placeholder="08xxxxxxxxxxxx" value={candidate.phone} onChange={(event) => update(index, "phone", event.target.value.replace(/\D/g, "").slice(0, 15))} required />
       </label>
       <label className="space-y-1 text-sm">Email (format: nama@domain.com)<RequiredMark />
         <input className={fieldClass} type="email" placeholder="nama@domain.com" value={candidate.email} onChange={(event) => update(index, "email", event.target.value)} required />
@@ -2371,16 +2439,16 @@ export function VendorEmployeesPage() {
           <DialogContent>
             <form onSubmit={editEmployee} className="grid gap-4 md:grid-cols-2">
               <label className="space-y-1 text-sm">Nama karyawan<RequiredMark /><input className={fieldClass} name="name" defaultValue={editingEmployee.name} required /></label>
-              <label className="space-y-1 text-sm">NIK KTP (16 digit)<RequiredMark /><input className={fieldClass} name="nik" inputMode="numeric" pattern="[0-9]{16}" maxLength={16} defaultValue={editingEmployee.nik} required /></label>
+              <label className="space-y-1 text-sm">NIK KTP (16 digit)<RequiredMark /><input className={fieldClass} name="nik" inputMode="numeric" pattern={editingEmployee.nik.length > 16 ? undefined : "[0-9]{16}"} maxLength={Math.max(16, editingEmployee.nik.length)} defaultValue={editingEmployee.nik} required /></label>
               <label className="space-y-1 text-sm">Email<RequiredMark /><input className={fieldClass} name="email" type="email" defaultValue={editingEmployee.email} required /></label>
-              <label className="space-y-1 text-sm">No. HP<RequiredMark /><input className={fieldClass} name="phone" inputMode="numeric" pattern="08[0-9]{8,12}" defaultValue={editingEmployee.phone} required /></label>
+              <label className="space-y-1 text-sm">No. HP<RequiredMark /><input className={fieldClass} name="phone" inputMode="numeric" pattern={editingEmployee.phone.length > 15 ? undefined : "08[0-9]{8,13}"} maxLength={Math.max(15, editingEmployee.phone.length)} defaultValue={editingEmployee.phone} required /></label>
               <label className="space-y-1 text-sm">Jenis SIM<OptionalMark />
                 <select className={fieldClass} name="jenisSim" defaultValue={editingEmployee.jenisSim || ""}>
                   <option value="">Tidak ada</option>
                   {["A", "B1", "B2", "C", "D"].map((kind) => <option key={kind} value={kind}>SIM {kind}</option>)}
                 </select>
               </label>
-              <label className="space-y-1 text-sm">Nomor SIM<OptionalMark /><input className={fieldClass} name="noSim" inputMode="numeric" defaultValue={editingEmployee.noSim || ""} /></label>
+              <label className="space-y-1 text-sm">Nomor SIM (maks. 16 digit)<OptionalMark /><input className={fieldClass} name="noSim" inputMode="numeric" maxLength={Math.max(16, editingEmployee.noSim?.length || 0)} defaultValue={editingEmployee.noSim || ""} /></label>
               <p className="text-sm font-medium md:col-span-2">Alamat sesuai KTP</p>
               <RegionPicker value={employeeAddress} onChange={(field, value) => {
                 if (field === "provinsi" || field === "kabKota" || field === "kecamatan" || field === "kelurahan") {
@@ -2821,10 +2889,11 @@ function VendorCandidateForm({
     setSaving(true);
     try {
       for (const candidate of candidates) {
-        if (!candidate.fotoSeluruhBadan || !candidate.skbn || (candidate.source === "NEW" && (!candidate.fotoKtp || !candidate.skck)) || (candidate.source === "NEW" && needsSim(request.posisi) && (!candidate.fotoSim || !candidate.jenisSim || !candidate.noSim))) {
-          throw new Error("Lengkapi Foto Seluruh Badan, SKBN, dan dokumen wajib sesuai posisi untuk setiap kandidat.");
+        if (!candidate.fotoSeluruhBadan || (candidate.source === "NEW" && (!candidate.fotoKtp || !candidate.skck)) || (candidate.source === "NEW" && needsSim(request.posisi) && (!candidate.fotoSim || !candidate.jenisSim || !candidate.noSim))) {
+          throw new Error("Lengkapi Foto Seluruh Badan dan dokumen wajib sesuai posisi untuk setiap kandidat.");
         }
-        const requiredFiles = [candidate.fotoSeluruhBadan, candidate.skbn, ...(candidate.source === "NEW" ? [candidate.fotoKtp, candidate.skck, ...(needsSim(request.posisi) ? [candidate.fotoSim] : [])] : [])].filter((file): file is File => Boolean(file));
+        const requiredFiles = [candidate.fotoSeluruhBadan, ...(candidate.source === "NEW" ? [candidate.fotoKtp, candidate.skck, ...(needsSim(request.posisi) ? [candidate.fotoSim] : [])] : [])].filter((file): file is File => Boolean(file));
+        if (candidate.skbn) requiredFiles.push(candidate.skbn);
         if (requiredFiles.some((file) => file.size > 5 * 1024 * 1024)) {
           throw new Error("Ukuran setiap foto/dokumen maksimal 5 MB.");
         }
@@ -2834,12 +2903,12 @@ function VendorCandidateForm({
         if (candidate.source === "NEW" && !["application/pdf", "image/jpeg", "image/png"].includes(candidate.skck!.type)) {
           throw new Error("SKCK harus berupa PDF, JPG, atau PNG.");
         }
-        if (!["application/pdf", "image/jpeg", "image/png"].includes(candidate.skbn.type)) throw new Error("SKBN harus berupa PDF, JPG, atau PNG.");
+        if (candidate.skbn && !["application/pdf", "image/jpeg", "image/png"].includes(candidate.skbn.type)) throw new Error("SKBN harus berupa PDF, JPG, atau PNG.");
       }
 
       const payload = await Promise.all(candidates.map(async (candidate) => {
         const fotoSeluruhBadan = await readImage(candidate.fotoSeluruhBadan!);
-        if (candidate.source === "EMPLOYEE") return { employeeId: candidate.employeeId, fotoSeluruhBadan, skbn: await readImage(candidate.skbn!) };
+        if (candidate.source === "EMPLOYEE") return { employeeId: candidate.employeeId, fotoSeluruhBadan, skbn: candidate.skbn ? await readImage(candidate.skbn) : null };
         return {
           fotoSeluruhBadan,
           name: candidate.name,
@@ -2851,7 +2920,7 @@ function VendorCandidateForm({
             fotoSim: await readImage(candidate.fotoSim!),
           } : {}),
           skck: await readImage(candidate.skck!),
-          skbn: await readImage(candidate.skbn!),
+          skbn: candidate.skbn ? await readImage(candidate.skbn) : null,
           phone: candidate.phone,
           email: candidate.email,
           alamat: candidate.alamat,
@@ -3021,8 +3090,8 @@ function VendorCandidateForm({
                         Foto Seluruh Badan (JPG/PNG, maks. 5 MB)<RequiredMark />
                         <input className={fieldClass} type="file" accept="image/jpeg,image/png" onChange={(event) => updateCandidate(index, "fotoSeluruhBadan", event.target.files?.[0] || null)} required />
                       </label>
-                      <label className="block space-y-1 text-sm">SKBN (PDF/JPG/PNG, maks. 5 MB)<RequiredMark />
-                        <input className={fieldClass} type="file" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png" onChange={(event) => updateCandidate(index, "skbn", event.target.files?.[0] || null)} required />
+                      <label className="block space-y-1 text-sm">SKBN (PDF/JPG/PNG, maks. 5 MB)<OptionalMark />
+                        <input className={fieldClass} type="file" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png" onChange={(event) => updateCandidate(index, "skbn", event.target.files?.[0] || null)} />
                       </label>
                     </div>
                   );
@@ -3164,9 +3233,9 @@ export function AccountApprovalPage() {
               <TableCell><StatusBadge status={item.status} /></TableCell>
               <TableCell>
                 <div className="flex flex-wrap gap-2">
-                  {item.candidate && <Button size="sm" variant="outline" disabled={busyId === item.id} onClick={() => void openCandidateSkbn(item.candidate!)}>Buka SKBN</Button>}
-                  <Button size="sm" disabled={busyId === item.id || Boolean(item.candidate && !item.candidate.skbnViewedAt && !viewedSkbnIds.has(item.candidate.id))} onClick={() => decide(item.id, "APPROVED")}>Aktivasi Akun</Button>
-                  <Button size="sm" variant="outline" disabled={busyId === item.id || Boolean(item.candidate && !item.candidate.skbnViewedAt && !viewedSkbnIds.has(item.candidate.id))} onClick={() => decide(item.id, "REJECTED")}>
+                  {item.candidate?.hasSkbn && <Button size="sm" variant="outline" disabled={busyId === item.id} onClick={() => void openCandidateSkbn(item.candidate!)}>Buka SKBN</Button>}
+                  <Button size="sm" disabled={busyId === item.id || Boolean(item.candidate?.hasSkbn && !item.candidate.skbnViewedAt && !viewedSkbnIds.has(item.candidate.id))} onClick={() => decide(item.id, "APPROVED")}>Aktivasi Akun</Button>
+                  <Button size="sm" variant="outline" disabled={busyId === item.id || Boolean(item.candidate?.hasSkbn && !item.candidate.skbnViewedAt && !viewedSkbnIds.has(item.candidate.id))} onClick={() => decide(item.id, "REJECTED")}>
                     Tolak
                   </Button>
                 </div>
