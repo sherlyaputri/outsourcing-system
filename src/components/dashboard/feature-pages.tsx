@@ -35,6 +35,7 @@ interface Vendor {
   bankAccountNumber?: string | null;
   companyTaxStatus?: string | null;
   managementFeeRate: number;
+  paymentTermsDays?: number;
   availablePositionCodes?: string[];
   servicePricing?: VendorServicePrice[];
   initialUsername?: string | null;
@@ -84,7 +85,7 @@ interface Mitra {
     tempatLahir?: string | null;
     tanggalLahir?: string | null;
     noBpjs?: string | null;
-    documents?: { id: string; name: string; mimeType: string; createdAt: string }[];
+    documents?: { id: string; name: string; mimeType: string; createdAt: string; reviewStatus?: string }[];
   } | null;
 }
 
@@ -102,6 +103,7 @@ interface OSCandidate {
   noSim?: string | null;
   fotoSim?: string | null;
   skck?: string | null;
+  skbn?: string | null;
   alamat?: string | null;
   kelurahan?: string | null;
   kecamatan?: string | null;
@@ -150,6 +152,7 @@ interface AccountRequest {
   handler?: { name: string; role: string } | null;
   candidate?: {
     id: string;
+    skbnViewedAt?: string | null;
     nik?: string | null;
     fotoKtp?: string | null;
     fotoSeluruhBadan?: string | null;
@@ -184,6 +187,7 @@ interface CandidateDraft {
   noSim: string;
   fotoSim: File | null;
   skck: File | null;
+  skbn: File | null;
   phone: string;
   email: string;
   alamat: string;
@@ -1264,7 +1268,11 @@ function MitraEditDialog({
   const skbnDocument = profile?.documents?.find((document) => document.name === "SKBN");
   const existingSkbnName = skbnDocument ? "Dokumen SKBN (Tersimpan)" : null;
   const existingSkbnUrl = skbnDocument ? `/api/mitra/${mitra.id}/documents/${skbnDocument.id}` : null;
-  const skbnDeadlineHelp = profile?.skbnDeadlineAt
+  const skbnDeadlineHelp = skbnDocument?.reviewStatus === "PENDING"
+    ? "SKBN menunggu VM membuka dan meninjau dokumen."
+    : skbnDocument?.reviewStatus === "REJECTED"
+      ? "SKBN ditolak. Unggah ulang dokumen yang sesuai untuk diajukan kembali."
+      : profile?.skbnDeadlineAt
     ? `Unggah maksimal 14 hari setelah aktivasi. Batas waktu: ${new Date(profile.skbnDeadlineAt).toLocaleDateString("id-ID")}.`
     : "Unggah maksimal 14 hari setelah akun Mitra aktif.";
 
@@ -1503,6 +1511,7 @@ function emptyCandidate(): CandidateDraft {
     noSim: "",
     fotoSim: null,
     skck: null,
+    skbn: null,
     phone: "",
     email: "",
     alamat: "",
@@ -1776,6 +1785,9 @@ function CandidateFields({
       </>}
       <label className="space-y-1 text-sm md:col-span-2">SKCK (PDF/JPG/PNG, maks. 5 MB)<RequiredMark />
         <input className={fieldClass} type="file" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png" onChange={(event) => update(index, "skck", event.target.files?.[0] || null)} required />
+      </label>
+      <label className="space-y-1 text-sm md:col-span-2">SKBN (PDF/JPG/PNG, maks. 5 MB)<RequiredMark />
+        <input className={fieldClass} type="file" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png" onChange={(event) => update(index, "skbn", event.target.files?.[0] || null)} required />
       </label>
       <label className="space-y-1 text-sm">No. HP (hanya angka: 08xxxxxxxxxxxx)<RequiredMark />
         <input className={fieldClass} type="text" inputMode="numeric" pattern="08[0-9]{8,12}" maxLength={14} placeholder="08xxxxxxxxxxxx" value={candidate.phone} onChange={(event) => update(index, "phone", event.target.value.replace(/\D/g, "").slice(0, 14))} required />
@@ -2457,7 +2469,7 @@ export function VendorManagementPage() {
   const [selectedVendor, setSelectedVendor] = useState<Vendor | null>(null);
   const [detailVendor, setDetailVendor] = useState<Vendor | null>(null);
   const [showCreateVendor, setShowCreateVendor] = useState(false);
-  const [vendorForm, setVendorForm] = useState({ name: "", email: "", phone: "" });
+  const [vendorForm, setVendorForm] = useState({ name: "", email: "", phone: "", paymentTermsDays: 30 });
   const [reason, setReason] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -2513,7 +2525,7 @@ export function VendorManagementPage() {
     setSaving(true);
     try {
       await sendJson("/api/vendor", "POST", vendorForm);
-      setVendorForm({ name: "", email: "", phone: "" });
+      setVendorForm({ name: "", email: "", phone: "", paymentTermsDays: 30 });
       setShowCreateVendor(false);
       vendors.reload();
     } catch (createError) {
@@ -2521,6 +2533,18 @@ export function VendorManagementPage() {
     } finally {
       setSaving(false);
     }
+  }
+
+  async function saveVendorPaymentTerms() {
+    if (!detailVendor) return;
+    setError(null); setSaving(true);
+    try {
+      const updated = await sendJson("/api/vendor", "PATCH", { action: "UPDATE_PAYMENT_TERMS", vendorId: detailVendor.id, paymentTermsDays: Number(detailVendor.paymentTermsDays ?? 30) });
+      setDetailVendor((current) => current?.id === detailVendor.id ? { ...current, ...updated } : current);
+      vendors.reload();
+    } catch (saveError) {
+      setError(saveError instanceof Error ? saveError.message : "Gagal menyimpan TOP vendor.");
+    } finally { setSaving(false); }
   }
 
   async function generateVendorCredentials(vendor: Vendor) {
@@ -2629,6 +2653,7 @@ export function VendorManagementPage() {
           <label className="block space-y-1 text-sm">Nama Vendor<RequiredMark /><input className={fieldClass} value={vendorForm.name} onChange={(event) => setVendorForm({ ...vendorForm, name: event.target.value })} required maxLength={200} /></label>
           <label className="block space-y-1 text-sm">Email<RequiredMark /><input className={fieldClass} type="email" value={vendorForm.email} onChange={(event) => setVendorForm({ ...vendorForm, email: event.target.value })} required /></label>
           <label className="block space-y-1 text-sm">No. Telepon<RequiredMark /><input className={fieldClass} type="tel" value={vendorForm.phone} onChange={(event) => setVendorForm({ ...vendorForm, phone: event.target.value })} required maxLength={30} /></label>
+          <label className="block space-y-1 text-sm">TOP (hari)<RequiredMark /><input className={fieldClass} type="number" min="0" max="365" step="1" value={vendorForm.paymentTermsDays} onChange={(event) => setVendorForm({ ...vendorForm, paymentTermsDays: Number(event.target.value) })} required /></label>
           <FormError error={error} />
           <div className="flex justify-end gap-2"><Button type="button" variant="outline" disabled={saving} onClick={() => setShowCreateVendor(false)}>Batal</Button><Button type="submit" disabled={saving}>{saving ? "Menyimpan..." : "Submit"}</Button></div>
         </form></DialogContent>
@@ -2639,6 +2664,8 @@ export function VendorManagementPage() {
           <p>Nama Vendor: <strong>{detailVendor.name}</strong></p><p>Status: <StatusBadge status={detailVendor.status} /></p>
           <p>Email: <strong>{detailVendor.email || "-"}</strong></p><p>No. Telepon: <strong>{detailVendor.phone || "-"}</strong></p>
           <p>Jumlah Mitra OS: <strong>{detailVendor._count?.users || 0}</strong></p>
+          <label className="space-y-1">TOP (hari)<input className={fieldClass} type="number" min="0" max="365" step="1" value={detailVendor.paymentTermsDays ?? 30} disabled={saving} onChange={(event) => setDetailVendor({ ...detailVendor, paymentTermsDays: Number(event.target.value) })} /></label>
+          <div className="flex items-end"><Button type="button" size="sm" disabled={saving} onClick={() => void saveVendorPaymentTerms()}>Simpan TOP</Button></div>
           <p>Alamat: <strong>{detailVendor.address || "-"}</strong></p><p>NPWP: <strong>{detailVendor.npwp || "-"}</strong></p>
           <p>Nama PIC: <strong>{detailVendor.picName || "-"}</strong></p><p>No. HP PIC: <strong>{detailVendor.picPhone || "-"}</strong></p>
           <p>Status pajak: <strong>{detailVendor.companyTaxStatus === "NON_PKP" ? "Non-PKP" : detailVendor.companyTaxStatus || "-"}</strong></p>
@@ -2814,10 +2841,10 @@ function VendorCandidateForm({
     setSaving(true);
     try {
       for (const candidate of candidates) {
-        if (!candidate.fotoSeluruhBadan || (candidate.source === "NEW" && (!candidate.fotoKtp || !candidate.skck)) || (candidate.source === "NEW" && needsSim(request.posisi) && (!candidate.fotoSim || !candidate.jenisSim || !candidate.noSim))) {
-          throw new Error("Lengkapi Foto Seluruh Badan dan dokumen wajib sesuai posisi untuk setiap kandidat.");
+        if (!candidate.fotoSeluruhBadan || !candidate.skbn || (candidate.source === "NEW" && (!candidate.fotoKtp || !candidate.skck)) || (candidate.source === "NEW" && needsSim(request.posisi) && (!candidate.fotoSim || !candidate.jenisSim || !candidate.noSim))) {
+          throw new Error("Lengkapi Foto Seluruh Badan, SKBN, dan dokumen wajib sesuai posisi untuk setiap kandidat.");
         }
-        const requiredFiles = [candidate.fotoSeluruhBadan, ...(candidate.source === "NEW" ? [candidate.fotoKtp, candidate.skck, ...(needsSim(request.posisi) ? [candidate.fotoSim] : [])] : [])].filter((file): file is File => Boolean(file));
+        const requiredFiles = [candidate.fotoSeluruhBadan, candidate.skbn, ...(candidate.source === "NEW" ? [candidate.fotoKtp, candidate.skck, ...(needsSim(request.posisi) ? [candidate.fotoSim] : [])] : [])].filter((file): file is File => Boolean(file));
         if (requiredFiles.some((file) => file.size > 5 * 1024 * 1024)) {
           throw new Error("Ukuran setiap foto/dokumen maksimal 5 MB.");
         }
@@ -2827,11 +2854,12 @@ function VendorCandidateForm({
         if (candidate.source === "NEW" && !["application/pdf", "image/jpeg", "image/png"].includes(candidate.skck!.type)) {
           throw new Error("SKCK harus berupa PDF, JPG, atau PNG.");
         }
+        if (!["application/pdf", "image/jpeg", "image/png"].includes(candidate.skbn.type)) throw new Error("SKBN harus berupa PDF, JPG, atau PNG.");
       }
 
       const payload = await Promise.all(candidates.map(async (candidate) => {
         const fotoSeluruhBadan = await readImage(candidate.fotoSeluruhBadan!);
-        if (candidate.source === "EMPLOYEE") return { employeeId: candidate.employeeId, fotoSeluruhBadan };
+        if (candidate.source === "EMPLOYEE") return { employeeId: candidate.employeeId, fotoSeluruhBadan, skbn: await readImage(candidate.skbn!) };
         return {
           fotoSeluruhBadan,
           name: candidate.name,
@@ -2843,6 +2871,7 @@ function VendorCandidateForm({
             fotoSim: await readImage(candidate.fotoSim!),
           } : {}),
           skck: await readImage(candidate.skck!),
+          skbn: await readImage(candidate.skbn!),
           phone: candidate.phone,
           email: candidate.email,
           alamat: candidate.alamat,
@@ -3012,6 +3041,9 @@ function VendorCandidateForm({
                         Foto Seluruh Badan (JPG/PNG, maks. 5 MB)<RequiredMark />
                         <input className={fieldClass} type="file" accept="image/jpeg,image/png" onChange={(event) => updateCandidate(index, "fotoSeluruhBadan", event.target.files?.[0] || null)} required />
                       </label>
+                      <label className="block space-y-1 text-sm">SKBN (PDF/JPG/PNG, maks. 5 MB)<RequiredMark />
+                        <input className={fieldClass} type="file" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png" onChange={(event) => updateCandidate(index, "skbn", event.target.files?.[0] || null)} required />
+                      </label>
                     </div>
                   );
                 })() : (
@@ -3061,10 +3093,35 @@ function VendorCandidateForm({
 
 export function AccountApprovalPage() {
   const requests = useApiData<AccountRequest[]>("/api/account-request", []);
+  const [skbnReviews, setSkbnReviews] = useState<{ id: string; createdAt: string; viewedAt: string | null; mitra: { name: string }; mitraProfile: { userId: string; idMitraOs?: string | null }; vendor: { name: string } }[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [viewedSkbnIds, setViewedSkbnIds] = useState<Set<string>>(new Set());
   const [detailRequest, setDetailRequest] = useState<AccountRequest | null>(null);
   const pendingAccounts = requests.data.filter((item) => item.status === "PENDING" && item.type === "MITRA");
+
+  useEffect(() => { fetch("/api/mitra/skbn/approval").then((res) => res.json()).then((data) => { if (Array.isArray(data)) setSkbnReviews(data); }).catch(() => undefined); }, []);
+
+  async function reviewSkbn(documentId: string, status: "VIEWED" | "APPROVED" | "REJECTED") {
+    setError(null); setBusyId(documentId);
+    try {
+      await sendJson("/api/mitra/skbn/approval", "PATCH", { documentId, status });
+      if (status !== "VIEWED") setSkbnReviews((current) => current.filter((doc) => doc.id !== documentId));
+      else setSkbnReviews((current) => current.map((doc) => doc.id === documentId ? { ...doc, viewedAt: new Date().toISOString() } : doc));
+    } catch (reviewError) { setError(reviewError instanceof Error ? reviewError.message : "Gagal memproses SKBN."); }
+    finally { setBusyId(null); }
+  }
+
+  async function openCandidateSkbn(candidate: NonNullable<AccountRequest["candidate"]>) {
+    const url = `/api/candidate/${encodeURIComponent(candidate.id)}/skbn`;
+    window.open(url, "_blank", "noopener,noreferrer");
+    try {
+      const response = await fetch(url, { method: "POST" });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || "SKBN gagal dibuka.");
+      setViewedSkbnIds((current) => new Set(current).add(candidate.id));
+    } catch (openError) { setError(openError instanceof Error ? openError.message : "SKBN gagal dibuka."); }
+  }
 
   async function decide(requestId: string, status: "APPROVED" | "REJECTED") {
     setError(null);
@@ -3085,6 +3142,16 @@ export function AccountApprovalPage() {
   return (
     <FeaturePage title="Aktivasi Akun" description="Aktifkan akun Mitra OS yang menunggu persetujuan." roles={["VM"]}>
       <FormError error={error} />
+      <Card><CardContent className="overflow-x-auto p-0">
+        <h2 className="px-4 py-3 text-lg font-semibold">Review SKBN Mitra</h2>
+        {!skbnReviews.length ? <p className="px-4 pb-4 text-sm text-muted-foreground">Belum ada SKBN yang menunggu review.</p> : <DataTable headers={["Tanggal Upload", "Nama Mitra", "ID Mitra", "Vendor", "Dokumen", "Keputusan"]}>
+          {skbnReviews.map((doc) => <TableRow key={doc.id}>
+            <TableCell>{new Date(doc.createdAt).toLocaleDateString("id-ID")}</TableCell><TableCell>{doc.mitra.name}</TableCell><TableCell>{doc.mitraProfile.idMitraOs || "-"}</TableCell><TableCell>{doc.vendor.name}</TableCell>
+            <TableCell><Button size="sm" variant="outline" disabled={busyId === doc.id} onClick={() => { window.open(`/api/mitra/${encodeURIComponent(doc.mitraProfile.userId)}/documents/${encodeURIComponent(doc.id)}`, "_blank", "noopener,noreferrer"); void reviewSkbn(doc.id, "VIEWED"); }}><Eye className="mr-1 h-3.5 w-3.5" />Buka SKBN</Button></TableCell>
+            <TableCell><div className="flex gap-2"><Button size="sm" disabled={!doc.viewedAt || busyId === doc.id} onClick={() => void reviewSkbn(doc.id, "APPROVED")}>Approve</Button><Button size="sm" variant="outline" disabled={!doc.viewedAt || busyId === doc.id} onClick={() => void reviewSkbn(doc.id, "REJECTED")}>Reject</Button></div></TableCell>
+          </TableRow>)}
+        </DataTable>}
+      </CardContent></Card>
       <LoadingError loading={requests.loading} error={requests.error} empty={!pendingAccounts.length} />
       {pendingAccounts.length > 0 && <Card><CardContent className="overflow-x-auto p-0">
         <h2 className="px-4 py-3 text-lg font-semibold">Akun Mitra OS Menunggu Persetujuan</h2>
@@ -3116,8 +3183,9 @@ export function AccountApprovalPage() {
               <TableCell><StatusBadge status={item.status} /></TableCell>
               <TableCell>
                 <div className="flex flex-wrap gap-2">
-                  <Button size="sm" disabled={busyId === item.id} onClick={() => decide(item.id, "APPROVED")}>Aktivasi Akun</Button>
-                  <Button size="sm" variant="outline" disabled={busyId === item.id} onClick={() => decide(item.id, "REJECTED")}>
+                  {item.candidate && <Button size="sm" variant="outline" disabled={busyId === item.id} onClick={() => void openCandidateSkbn(item.candidate!)}>Buka SKBN</Button>}
+                  <Button size="sm" disabled={busyId === item.id || Boolean(item.candidate && !item.candidate.skbnViewedAt && !viewedSkbnIds.has(item.candidate.id))} onClick={() => decide(item.id, "APPROVED")}>Aktivasi Akun</Button>
+                  <Button size="sm" variant="outline" disabled={busyId === item.id || Boolean(item.candidate && !item.candidate.skbnViewedAt && !viewedSkbnIds.has(item.candidate.id))} onClick={() => decide(item.id, "REJECTED")}>
                     Tolak
                   </Button>
                 </div>
@@ -3177,7 +3245,7 @@ function CandidateDocumentPreviews({
   position?: string | null;
   autoLoad?: boolean;
 }) {
-  const [documents, setDocuments] = useState<Pick<OSCandidate, "fotoKtp" | "fotoSeluruhBadan" | "fotoSim" | "skck" | "formInterview" | "hasilTesMengemudi"> | null>(null);
+  const [documents, setDocuments] = useState<Pick<OSCandidate, "fotoKtp" | "fotoSeluruhBadan" | "fotoSim" | "skck" | "skbn" | "formInterview" | "hasilTesMengemudi"> | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -3216,6 +3284,7 @@ function CandidateDocumentPreviews({
     ...(documents.hasilTesMengemudi ? [{ label: "Hasil Tes Mengemudi", href: documents.hasilTesMengemudi, isImage: documents.hasilTesMengemudi.startsWith("data:image/") }] : []),
     ...(needsSim(position) && documents.fotoSim ? [{ label: "Foto SIM", href: documents.fotoSim, isImage: !documents.fotoSim.startsWith("data:application/pdf") }] : []),
     ...(documents.skck ? [{ label: "SKCK", href: documents.skck, isImage: documents.skck.startsWith("data:image/") }] : []),
+    ...(documents.skbn ? [{ label: "SKBN", href: documents.skbn, isImage: documents.skbn.startsWith("data:image/") }] : []),
   ];
 
   return previews.length > 0

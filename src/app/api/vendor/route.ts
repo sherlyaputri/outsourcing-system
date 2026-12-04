@@ -78,7 +78,9 @@ export async function POST(req: NextRequest) {
     const name = typeof body.name === "string" ? body.name.trim() : "";
     const email = typeof body.email === "string" ? body.email.trim().toLowerCase() : "";
     const phone = typeof body.phone === "string" ? body.phone.trim() : "";
+    const paymentTermsDays = Number(body.paymentTermsDays ?? 30);
     if (!name || !email || !phone) return NextResponse.json({ error: "Nama vendor, email, dan nomor telepon wajib diisi." }, { status: 400 });
+    if (!Number.isInteger(paymentTermsDays) || paymentTermsDays < 0 || paymentTermsDays > 365) return NextResponse.json({ error: "TOP harus berupa 0–365 hari." }, { status: 400 });
     if (name.length > 200 || phone.length > 30 || !/^\S+@\S+\.\S+$/.test(email)) {
       return NextResponse.json({ error: "Data vendor tidak valid." }, { status: 400 });
     }
@@ -87,7 +89,7 @@ export async function POST(req: NextRequest) {
       prisma.vendor.findFirst({ where: { email }, select: { id: true } }),
     ]);
     if (existingUser || existingVendor) return NextResponse.json({ error: "Email sudah digunakan." }, { status: 409 });
-    const vendor = await prisma.vendor.create({ data: { name, email, phone, status: "PENDING" } });
+    const vendor = await prisma.vendor.create({ data: { name, email, phone, paymentTermsDays, status: "PENDING" } });
     return NextResponse.json(vendor, { status: 201 });
   } catch (error) {
     console.error("Vendor POST error:", error);
@@ -175,6 +177,16 @@ export async function PATCH(req: NextRequest) {
       const vendor = await prisma.vendor.findUnique({ where: { id: vendorId }, select: { id: true } });
       if (!vendor) return NextResponse.json({ error: "Vendor tidak ditemukan." }, { status: 404 });
       return NextResponse.json(await prisma.vendor.update({ where: { id: vendorId }, data: { managementFeeRate: rate } }));
+    }
+
+    if (action === "UPDATE_PAYMENT_TERMS") {
+      const paymentTermsDays = Number(body.paymentTermsDays);
+      if (!vendorId || !Number.isInteger(paymentTermsDays) || paymentTermsDays < 0 || paymentTermsDays > 365) {
+        return NextResponse.json({ error: "TOP harus berupa 0–365 hari." }, { status: 400 });
+      }
+      const exists = await prisma.vendor.findUnique({ where: { id: vendorId }, select: { id: true } });
+      if (!exists) return NextResponse.json({ error: "Vendor tidak ditemukan." }, { status: 404 });
+      return NextResponse.json(await prisma.vendor.update({ where: { id: vendorId }, data: { paymentTermsDays } }));
     }
 
     if (action === "SAVE_SERVICE_SETTINGS") {

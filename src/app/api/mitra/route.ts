@@ -84,7 +84,7 @@ export async function GET(req: NextRequest) {
             tanggalLahir: true,
             noBpjs: true,
             documents: {
-              select: { id: true, name: true, mimeType: true, createdAt: true },
+              select: { id: true, name: true, mimeType: true, createdAt: true, reviewStatus: true },
               orderBy: { createdAt: "desc" },
             },
           },

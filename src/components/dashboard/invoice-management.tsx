@@ -6,13 +6,13 @@ import DashboardLayout from "@/components/layout/dashboard-layout";
 import { Button } from "@/components/ui/button";
 import { formatCurrency } from "@/lib/utils";
 
-type Vendor = { id: string; name: string; managementFeeRate: number };
+type Vendor = { id: string; name: string; managementFeeRate: number; paymentTermsDays?: number };
 type Claim = { id: string; jenisClaim: string; nominal: number; catatan?: string | null; createdAt: string };
 type Worker = { nama: string; idMitra: string; hub: string; role: string; hariHadir: number; hariTidakHadir: number | null; tarif: number; totalBiaya: number; managementFeeRate?: number; managementFee?: number };
 type Hub = { nama: string; jumlahMitra: number; totalHariKerja: number; biayaVendor: number };
 type Invoice = {
   id: string; vendorId: string; nomorInvoice: string; bulan: string; totalAmount: number; biayaVendor: number; managementFeeRate: number; managementFee: number; totalKlaim: number; ppn: number; pph: number; totalTagihan: number;
-  status: string; statusPembayaran: string; periodeMulai?: string | null; periodeAkhir?: string | null; createdAt: string; publishedAt?: string | null; cancelledAt?: string | null; cancellationReason?: string | null; nominalPembayaran?: number | null; tanggalPembayaran?: string | null;
+  status: string; statusPembayaran: string; periodeMulai?: string | null; periodeAkhir?: string | null; tanggalJatuhTempo?: string | null; createdAt: string; publishedAt?: string | null; cancelledAt?: string | null; cancellationReason?: string | null; nominalPembayaran?: number | null; tanggalPembayaran?: string | null;
   buktiTransferNama?: string | null; claims: Claim[]; vendor: Vendor; details?: { hubs: Hub[]; mitra: Worker[] } | null;
 };
 
@@ -53,8 +53,7 @@ export function InvoiceManagementPage() {
     const afterPrint = () => setInvoiceToPrint(null);
     window.addEventListener("afterprint", afterPrint, { once: true });
     const timeout = window.setTimeout(() => {
-      const logo = document.querySelector<HTMLImageElement>("#invoice-print-root .print-logo");
-      void (logo?.decode().catch(() => undefined) ?? Promise.resolve()).finally(() => window.print());
+      window.print();
     }, 100);
     return () => {
       window.clearTimeout(timeout);
@@ -70,6 +69,7 @@ export function InvoiceManagementPage() {
 
   async function generate(event: FormEvent<HTMLFormElement>) {
     event.preventDefault(); setError(""); setBusy(true);
+    if (!window.confirm("Apakah masih ada absensi yang belum tercatat?")) { setBusy(false); return; }
     const formElement = event.currentTarget; const form = new FormData(formElement);
     try { await request("/api/invoice", "POST", { vendorId: form.get("vendorId"), bulan: form.get("bulan") }); await reload(); formElement.reset(); }
     catch (err) { setError(err instanceof Error ? err.message : "Gagal membuat draft invoice."); }
@@ -170,11 +170,10 @@ export function InvoiceManagementPage() {
       </div></div>}
       {paymentId && (() => { const invoice = invoices.find(i => i.id === paymentId); return invoice ? <div className="fixed inset-0 z-50 grid place-items-center bg-black/40 p-4"><form onSubmit={e => void pay(e, invoice)} className="w-full max-w-md space-y-3 rounded-xl bg-background p-5"><h2 className="text-lg font-bold">Konfirmasi Pembayaran</h2><p>Total invoice: {formatCurrency(invoice.totalTagihan)}</p><label className="block text-sm">Nominal pembayaran<input required type="number" name="nominalPembayaran" defaultValue={invoice.totalTagihan} className="mt-1 w-full rounded border bg-background p-2" /></label><label className="block text-sm">Tanggal pembayaran<input required type="date" name="tanggalPembayaran" className="mt-1 w-full rounded border bg-background p-2" /></label><label className="block text-sm">Bukti transfer<input required type="file" name="proof" accept=".pdf,.jpg,.jpeg,.png" className="mt-1 w-full" /></label><label className="block text-sm">Keterangan (opsional)<input name="catatanPembayaran" className="mt-1 w-full rounded border bg-background p-2" /></label><div className="flex justify-end gap-2"><Button type="button" variant="outline" onClick={() => setPaymentId(null)}>Batal</Button><Button disabled={busy}>Konfirmasi Paid</Button></div></form></div> : null; })()}
       {invoiceToPrint && <article id="invoice-print-root" aria-hidden="true">
-        <header className="print-brand"><img src="/images/logo-wahana-clean.svg" alt="Wahana Express" className="print-logo" /></header>
         <h1 className="print-title">INVOICE LAYANAN OUTSOURCING</h1>
         <section className="print-meta">
           <div><p><strong>No. Invoice</strong><b>:</b>{invoiceToPrint.nomorInvoice}</p><p><strong>Vendor</strong><b>:</b>{invoiceToPrint.vendor?.name || "-"}</p><p><strong>Status Invoice</strong><b>:</b>{invoiceToPrint.status}</p></div>
-          <div><p><strong>Tanggal Cetak</strong><b>:</b>{dateLabel(new Date().toISOString())}</p><p><strong>Periode</strong><b>:</b>{dateLabel(invoiceToPrint.periodeMulai)} – {dateLabel(invoiceToPrint.periodeAkhir)}</p><p><strong>Tanggal Pembayaran</strong><b>:</b>{dateLabel(invoiceToPrint.tanggalPembayaran)}</p></div>
+          <div><p><strong>Tanggal Cetak</strong><b>:</b>{dateLabel(new Date().toISOString())}</p><p><strong>Periode</strong><b>:</b>{dateLabel(invoiceToPrint.periodeMulai)} – {dateLabel(invoiceToPrint.periodeAkhir)}</p><p><strong>Jatuh Tempo</strong><b>:</b>{dateLabel(invoiceToPrint.tanggalJatuhTempo)}</p><p><strong>Tanggal Pembayaran</strong><b>:</b>{dateLabel(invoiceToPrint.tanggalPembayaran)}</p></div>
         </section>
         <table className="print-table"><thead><tr><th>Keterangan</th><th>Jumlah Mitra</th><th>Hari Kerja</th><th>Biaya Vendor</th></tr></thead><tbody>
           {invoiceToPrint.details?.hubs?.length ? invoiceToPrint.details.hubs.map(hub => <tr key={hub.nama}><td>Layanan outsourcing – {hub.nama}</td><td>{hub.jumlahMitra}</td><td>{hub.totalHariKerja}</td><td>{formatCurrency(hub.biayaVendor)}</td></tr>) : <tr><td>Layanan outsourcing</td><td>{invoiceToPrint.details?.mitra.length ?? 0}</td><td>{invoiceToPrint.details?.mitra.reduce((sum, mitra) => sum + mitra.hariHadir, 0) ?? 0}</td><td>{formatCurrency(invoiceToPrint.biayaVendor)}</td></tr>}

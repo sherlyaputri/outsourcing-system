@@ -34,6 +34,10 @@ export async function GET(
       return NextResponse.json({ error: "Dokumen Mitra tidak ditemukan" }, { status: 404 });
     }
 
+    if (session.user.role === "VM" && document.name === "SKBN") {
+      await prisma.mitraDocument.updateMany({ where: { id: params.documentId, reviewStatus: "PENDING", viewedAt: null }, data: { viewedAt: new Date() } });
+    }
+
     const match = document.content.match(/^data:(application\/pdf|image\/jpeg|image\/png);base64,([A-Za-z0-9+/]+={0,2})$/);
     if (!match) {
       return NextResponse.json({ error: "Format dokumen tersimpan tidak valid" }, { status: 500 });

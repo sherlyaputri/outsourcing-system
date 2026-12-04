@@ -39,7 +39,7 @@ export async function PUT(req: NextRequest) {
   }
   await prisma.$transaction(async (tx) => {
     await tx.mitraDocument.deleteMany({ where: { mitraProfileId: profile.id, name: "SKBN" } });
-    await tx.mitraDocument.create({ data: { mitraProfileId: profile.id, name: "SKBN", mimeType: match[1], content: skbn } });
+    await tx.mitraDocument.create({ data: { mitraProfileId: profile.id, name: "SKBN", mimeType: match[1], content: skbn, reviewStatus: "PENDING" } });
     if (profile.skbnDeadlineAt && profile.skbnDeadlineAt <= new Date() && profile.documents.length === 0) {
       await tx.user.update({ where: { id: userId }, data: { status: "CLOSED" } });
     }

@@ -47,6 +47,7 @@ export async function GET(req: NextRequest) {
     const candidateSelect = session.user.role === "VM"
       ? {
           id: true,
+          skbnViewedAt: true,
           nik: true,
           jenisSim: true,
           noSim: true,
@@ -201,6 +202,9 @@ export async function PATCH(req: NextRequest) {
 
     if (accountReq.status !== "PENDING") {
       return NextResponse.json({ error: "Pengajuan ini sudah diproses" }, { status: 409 });
+    }
+    if (accountReq.candidate && (!accountReq.candidate.skbn || !accountReq.candidate.skbnViewedAt)) {
+      return NextResponse.json({ error: "Buka file SKBN kandidat terlebih dahulu sebelum menyetujui atau menolak akun." }, { status: 409 });
     }
     if (accountReq.candidate && accountReq.candidate.status !== "TERPILIH") {
       return NextResponse.json({ error: "Kandidat belum lolos seleksi SM." }, { status: 409 });
@@ -359,6 +363,10 @@ export async function PATCH(req: NextRequest) {
             mimeType: fullBodyImageMime[1],
             content: accountReq.candidate.fotoSeluruhBadan || "",
           } });
+          const skbnMime = accountReq.candidate.skbn?.match(/^data:(application\/pdf|image\/jpeg|image\/png);base64,/);
+          if (!skbnMime) throw new Error("Candidate SKBN has an invalid format");
+          await tx.mitraDocument.deleteMany({ where: { mitraProfileId: mitraProfile.id, name: "SKBN" } });
+          await tx.mitraDocument.create({ data: { mitraProfileId: mitraProfile.id, name: "SKBN", mimeType: skbnMime[1], content: accountReq.candidate.skbn!, reviewStatus: "APPROVED", viewedAt: new Date(), reviewedAt: new Date() } });
           for (const [name, content] of [
             ["Form Interview", accountReq.candidate.formInterview],
             ["Hasil Tes Mengemudi", accountReq.candidate.hasilTesMengemudi],

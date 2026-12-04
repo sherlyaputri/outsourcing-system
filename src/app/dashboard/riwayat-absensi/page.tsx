@@ -32,6 +32,7 @@ interface AttendanceRecord {
   user?: { id?: string; name: string; mitraProfile?: { waktuKerja?: string | null; idMitraOs?: string | null; status?: string | null; posisi?: string | null; penempatan?: string | null } | null };
 }
 interface AttendanceMitraOption { id: string; name: string; status?: string; mitraProfile?: { penempatan?: string | null } | null }
+interface AttendanceAppeal { id: string; date: string; type: string; reason: string; status: string; createdAt: string; reviewNote?: string | null; hasEvidence: boolean; user: { id: string; name: string }; vendor: { name: string } }
 
 function LocationLink({ latitude, longitude, label }: {
   latitude?: number | null;
@@ -529,7 +530,9 @@ export default function RiwayatAbsensiPage() {
   const [mitraOptions, setMitraOptions] = useState<AttendanceMitraOption[]>([]);
   const [manualOpen, setManualOpen] = useState(false);
   const [savingManual, setSavingManual] = useState(false);
-  const [manualForm, setManualForm] = useState({ office: "", userId: "", date: formatLocalYmd(new Date()), type: "HADIR", reason: "" });
+  const [manualForm, setManualForm] = useState({ office: "", userId: "", date: formatLocalYmd(new Date()), type: "HADIR", reason: "", evidence: null as File | null });
+  const [appeals, setAppeals] = useState<AttendanceAppeal[]>([]);
+  const [busyAppealId, setBusyAppealId] = useState<string | null>(null);
   const [startDate, setStartDate] = useState(() => {
     const now = new Date();
     return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-01`;
@@ -559,11 +562,17 @@ export default function RiwayatAbsensiPage() {
   }, [startDate, endDate]);
 
   useEffect(() => {
-    if (session?.user.role !== "VM") return;
+    if (!(["VM", "VENDOR"] as string[]).includes(session?.user.role || "")) return;
     fetch("/api/mitra").then((response) => response.json()).then((data) => {
       if (Array.isArray(data)) setMitraOptions(data.filter((item) => item.status === "ACTIVE"));
     }).catch(() => undefined);
   }, [session?.user.role]);
+
+  const loadAppeals = async () => {
+    try { const response = await fetch("/api/attendance/appeal"); const data = await response.json(); if (response.ok && Array.isArray(data)) setAppeals(data); }
+    catch { /* Keep the attendance view usable when the review queue cannot load. */ }
+  };
+  useEffect(() => { if (["VM", "VENDOR"].includes(session?.user.role || "")) void loadAppeals(); }, [session?.user.role]);
 
   const handleExport = async () => {
     try {
@@ -705,21 +714,41 @@ export default function RiwayatAbsensiPage() {
     event.preventDefault();
     setSavingManual(true);
     try {
-      const response = await fetch("/api/attendance/manual", {
-        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(manualForm),
+      if (!manualForm.evidence) throw new Error("Unggah foto bukti absensi.");
+      if (!(["image/jpeg", "image/png"] as string[]).includes(manualForm.evidence.type) || manualForm.evidence.size > 5 * 1024 * 1024) throw new Error("Foto bukti harus JPG/PNG maksimal 5 MB.");
+      const evidence = await new Promise<string>((resolve, reject) => { const reader = new FileReader(); reader.onload = () => resolve(String(reader.result)); reader.onerror = () => reject(new Error("Foto gagal dibaca.")); reader.readAsDataURL(manualForm.evidence!); });
+      const response = await fetch("/api/attendance/appeal", {
+        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...manualForm, evidence }),
       });
       const result = await response.json();
-      if (!response.ok) throw new Error(result.error || "Gagal mencatat absensi manual.");
-      const params = buildAttendanceDateParams(startDate, endDate);
-      const recordsResponse = await fetch(`/api/attendance${params.size ? `?${params.toString()}` : ""}`);
-      const records = await recordsResponse.json();
-      if (recordsResponse.ok && Array.isArray(records)) setAttendances(records);
+      if (!response.ok) throw new Error(result.error || "Gagal mengajukan banding absensi.");
       setManualOpen(false);
-      setManualForm({ office: "", userId: "", date: formatLocalYmd(new Date()), type: "HADIR", reason: "" });
-      toast.success("Absensi manual berhasil dicatat.");
+      setManualForm({ office: "", userId: "", date: formatLocalYmd(new Date()), type: "HADIR", reason: "", evidence: null });
+      await loadAppeals();
+      toast.success("Banding absensi dikirim ke VM.");
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Gagal mencatat absensi manual.");
     } finally { setSavingManual(false); }
+  };
+
+  const decideAppeal = async (appealId: string, status: "APPROVED" | "REJECTED") => {
+    setBusyAppealId(appealId);
+    try {
+      const response = await fetch("/api/attendance/appeal", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ appealId, status }) });
+      const result = await response.json(); if (!response.ok) throw new Error(result.error || "Gagal memproses banding.");
+      await loadAppeals();
+      if (status === "APPROVED") {
+        const params = buildAttendanceDateParams(startDate, endDate); const recordsResponse = await fetch(`/api/attendance${params.size ? `?${params.toString()}` : ""}`); const records = await recordsResponse.json();
+        if (recordsResponse.ok && Array.isArray(records)) setAttendances(records);
+      }
+      toast.success(status === "APPROVED" ? "Banding disetujui dan absensi dicatat." : "Banding ditolak.");
+    } catch (error) { toast.error(error instanceof Error ? error.message : "Gagal memproses banding."); }
+    finally { setBusyAppealId(null); }
+  };
+
+  const showAppealEvidence = async (appeal: AttendanceAppeal) => {
+    try { const response = await fetch(`/api/attendance/appeal?evidenceId=${encodeURIComponent(appeal.id)}`); const result = await response.json(); if (!response.ok) throw new Error(result.error || "Bukti tidak dapat dibuka."); setSelectedPhoto({ src: result.evidence, title: `Bukti banding · ${appeal.user.name}` }); }
+    catch (error) { toast.error(error instanceof Error ? error.message : "Bukti tidak dapat dibuka."); }
   };
 
   const officeOptions = Array.from(new Set(mitraOptions.map((mitra) => mitra.mitraProfile?.penempatan?.trim()).filter((office): office is string => Boolean(office)))).sort((a, b) => a.localeCompare(b, "id"));
@@ -815,7 +844,7 @@ export default function RiwayatAbsensiPage() {
                 {exporting ? "Mengunduh..." : "Unduh Rekap"}
               </Button>
             )}
-            {session?.user.role === "VM" && <Button type="button" onClick={() => setManualOpen(true)}>Catat Absensi Manual</Button>}
+            {session?.user.role === "VENDOR" && <Button type="button" onClick={() => setManualOpen(true)}>Ajukan Banding Absensi</Button>}
           </div>
         </div>
 
@@ -862,6 +891,9 @@ export default function RiwayatAbsensiPage() {
             )}
           </CardContent>
         </Card>
+        {["VM", "VENDOR"].includes(session?.user.role || "") && <Card><CardHeader><CardTitle>{session?.user.role === "VM" ? "Persetujuan Banding Absensi" : "Pengajuan Banding Absensi"}</CardTitle></CardHeader><CardContent className="overflow-x-auto">
+          {!appeals.length ? <p className="text-sm text-muted-foreground">Belum ada pengajuan banding.</p> : <table className="w-full min-w-[760px] text-left text-sm"><thead><tr className="border-b">{["Tanggal", "Mitra", "Vendor", "Kehadiran", "Alasan", "Bukti", ...(session?.user.role === "VM" ? ["Aksi"] : ["Status"])].map((title) => <th key={title} className="p-2">{title}</th>)}</tr></thead><tbody>{appeals.map((appeal) => <tr key={appeal.id} className="border-b"><td className="p-2">{new Date(appeal.date).toLocaleDateString("id-ID", { timeZone: "Asia/Jakarta" })}</td><td className="p-2">{appeal.user.name}</td><td className="p-2">{appeal.vendor.name}</td><td className="p-2">{appeal.type === "HADIR" ? "Hadir" : "Tidak hadir"}</td><td className="p-2">{appeal.reason}</td><td className="p-2"><Button size="sm" variant="outline" onClick={() => void showAppealEvidence(appeal)}>Lihat Foto</Button></td>{session?.user.role === "VM" ? <td className="p-2"><div className="flex gap-2"><Button size="sm" disabled={busyAppealId === appeal.id} onClick={() => void decideAppeal(appeal.id, "APPROVED")}>Approve</Button><Button size="sm" variant="outline" disabled={busyAppealId === appeal.id} onClick={() => void decideAppeal(appeal.id, "REJECTED")}>Reject</Button></div></td> : <td className="p-2">{appeal.status === "PENDING" ? "Menunggu VM" : appeal.status === "APPROVED" ? "Disetujui" : appeal.status === "REJECTED" ? "Ditolak" : "Kedaluwarsa"}</td>}</tr>)}</tbody></table>}
+        </CardContent></Card>}
       </div>
       <Dialog
         open={Boolean(detailModal)}
@@ -897,15 +929,16 @@ export default function RiwayatAbsensiPage() {
         </DialogContent>
       </Dialog>
       <Dialog open={manualOpen} onOpenChange={(open) => { if (!open && !savingManual) setManualOpen(false); }} className="max-w-xl">
-        <DialogHeader><DialogTitle>Catat Absensi Manual</DialogTitle></DialogHeader>
+        <DialogHeader><DialogTitle>Ajukan Banding Absensi</DialogTitle></DialogHeader>
         <DialogContent><form onSubmit={createManualAttendance} className="space-y-4">
-          <p className="text-sm text-muted-foreground">Gunakan saat sistem absensi mengalami kendala. Alasan pencatatan akan tersimpan di catatan absensi.</p>
+          <p className="text-sm text-muted-foreground">Ajukan maksimal H+1 setelah tanggal absensi. VM akan memeriksa bukti sebelum mencatat absensi.</p>
           <label className="block space-y-1 text-sm">Kantor<select required value={manualForm.office} onChange={(event) => setManualForm({ ...manualForm, office: event.target.value, userId: "" })} className="w-full rounded-md border bg-background p-2"><option value="">Pilih kantor</option>{officeOptions.map((office) => <option key={office} value={office}>{office}</option>)}</select></label>
           <label className="block space-y-1 text-sm">Nama mitra<select required value={manualForm.userId} onChange={(event) => setManualForm({ ...manualForm, userId: event.target.value })} className="w-full rounded-md border bg-background p-2"><option value="">Pilih mitra</option>{manualMitraOptions.map((mitra) => <option key={mitra.id} value={mitra.id}>{mitra.name}</option>)}</select></label>
           <label className="block space-y-1 text-sm">Tanggal<input required type="date" value={manualForm.date} onChange={(event) => setManualForm({ ...manualForm, date: event.target.value })} className="w-full rounded-md border bg-background p-2" /></label>
           <label className="block space-y-1 text-sm">Kehadiran<select value={manualForm.type} onChange={(event) => setManualForm({ ...manualForm, type: event.target.value })} className="w-full rounded-md border bg-background p-2"><option value="HADIR">Hadir</option><option value="ALPHA">Tidak hadir</option></select></label>
           <label className="block space-y-1 text-sm">Alasan<textarea required rows={3} maxLength={2000} value={manualForm.reason} onChange={(event) => setManualForm({ ...manualForm, reason: event.target.value })} className="w-full rounded-md border bg-background p-2" /></label>
-          <div className="flex justify-end gap-2"><Button type="button" variant="outline" disabled={savingManual} onClick={() => setManualOpen(false)}>Batal</Button><Button type="submit" disabled={savingManual}>{savingManual ? "Menyimpan..." : "Simpan Absensi"}</Button></div>
+          <label className="block space-y-1 text-sm">Foto bukti (JPG/PNG, maks. 5 MB)<input required type="file" accept="image/jpeg,image/png" onChange={(event) => setManualForm({ ...manualForm, evidence: event.target.files?.[0] || null })} className="w-full rounded-md border bg-background p-2" /></label>
+          <div className="flex justify-end gap-2"><Button type="button" variant="outline" disabled={savingManual} onClick={() => setManualOpen(false)}>Batal</Button><Button type="submit" disabled={savingManual}>{savingManual ? "Mengirim..." : "Kirim Banding"}</Button></div>
         </form></DialogContent>
       </Dialog>
       <Dialog open={Boolean(editRecord)} onOpenChange={(open) => { if (!open && !savingEdit) setEditRecord(null); }} className="max-w-xl">

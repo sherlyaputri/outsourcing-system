@@ -18,6 +18,7 @@ interface CandidatePayload {
   fotoSim: string | null;
   skck: string;
   fotoSeluruhBadan: string;
+  skbn: string;
   phone: string;
   email: string;
   alamat: string;
@@ -74,7 +75,7 @@ function isValidDocument(value: unknown): value is string {
 
 function isCandidatePayload(candidate: Record<string, unknown>): candidate is Record<string, unknown> & CandidatePayload {
   return [
-    "name", "nik", "fotoKtp", "fotoSeluruhBadan", "skck", "phone", "email",
+    "name", "nik", "fotoKtp", "fotoSeluruhBadan", "skck", "skbn", "phone", "email",
     "alamat", "kelurahan", "kecamatan", "kabKota", "provinsi",
     "domisiliAlamat", "domisiliKelurahan", "domisiliKecamatan", "domisiliKabKota",
     "domisiliProvinsi",
@@ -100,6 +101,7 @@ export async function GET(req: NextRequest) {
         fotoSeluruhBadan: true,
         fotoSim: true,
         skck: true,
+        skbn: true,
         formInterview: true,
         hasilTesMengemudi: true,
         accountRequest: { select: { requesterId: true, vendorId: true } },
@@ -221,6 +223,7 @@ export async function POST(req: NextRequest) {
         noSim: requiresSim(osRequest.posisi) ? employee.noSim : null,
         fotoSim: requiresSim(osRequest.posisi) ? employee.fotoSim : null,
         skck: employee.skck,
+        skbn: candidate.skbn,
         phone: employee.phone,
         email: employee.email,
         alamat: employee.alamat,
@@ -275,6 +278,9 @@ export async function POST(req: NextRequest) {
       }
       if (!isValidSkck(candidate.skck)) {
         return NextResponse.json({ error: "SKCK wajib berupa PDF/JPG/PNG maksimal 5 MB." }, { status: 400 });
+      }
+      if (!isValidSkck(candidate.skbn)) {
+        return NextResponse.json({ error: "SKBN wajib berupa PDF/JPG/PNG maksimal 5 MB." }, { status: 400 });
       }
       if (typeof candidate.phone !== "string" || !/^08\d{8,12}$/.test(candidate.phone.trim())) {
         return NextResponse.json({ error: "No. HP hanya boleh angka dan harus berformat 08xxxxxxxxxxxx." }, { status: 400 });
@@ -384,6 +390,7 @@ export async function POST(req: NextRequest) {
       Buffer.from(candidate.fotoKtp.split(",")[1], "base64").length +
       (candidate.fotoSim ? Buffer.from(candidate.fotoSim.split(",")[1], "base64").length : 0)
         + Buffer.from(candidate.skck.split(",")[1], "base64").length
+      + Buffer.from(candidate.skbn.split(",")[1], "base64").length
       + Buffer.from(candidate.fotoSeluruhBadan.split(",")[1], "base64").length
     ), 0);
     if (totalPhotoBytes > 15 * 1024 * 1024) {
@@ -441,6 +448,8 @@ export async function POST(req: NextRequest) {
             fotoSim: requiresSim(osRequest.posisi) ? candidate.fotoSim : null,
             fotoSeluruhBadan: candidate.fotoSeluruhBadan,
             skck: candidate.skck,
+            skbn: candidate.skbn,
+            skbnViewedAt: null,
             phone: candidate.phone,
             email: emails[index],
             alamat: candidate.alamat,

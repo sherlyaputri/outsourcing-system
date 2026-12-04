@@ -20,7 +20,7 @@ export async function GET() {
       where: session.user.role === "VENDOR"
         ? { vendorId: session.user.vendorId || "__none__", status: { in: ["PUBLISHED", "PAID"] } }
         : { status: { not: "CANCELLED" } },
-      include: { vendor: { select: { id: true, name: true } }, claims: { select: { id: true, bulan: true, jenisClaim: true, nominal: true, catatan: true, createdAt: true } } },
+      include: { vendor: { select: { id: true, name: true, paymentTermsDays: true } }, claims: { select: { id: true, bulan: true, jenisClaim: true, nominal: true, catatan: true, createdAt: true } } },
       orderBy: { createdAt: "desc" },
     });
     return NextResponse.json(invoices.map((invoice) => ({ ...invoice, hasDokumen: Boolean(invoice.dokumenNama), hasBuktiTransfer: Boolean(invoice.buktiTransferNama), details: invoice.detailSnapshot ? JSON.parse(invoice.detailSnapshot) : null })));
@@ -51,7 +51,7 @@ export async function POST(req: NextRequest) {
     }
 
     if (body.action === "publish") {
-      const invoice = await prisma.invoice.findUnique({ where: { id: String(body.invoiceId || "") }, include: { claims: true } });
+      const invoice = await prisma.invoice.findUnique({ where: { id: String(body.invoiceId || "") }, include: { claims: true, vendor: { select: { paymentTermsDays: true } } } });
       if (!invoice) return NextResponse.json({ error: "Invoice tidak ditemukan." }, { status: 404 });
       if (invoice.status !== "DRAFT") return NextResponse.json({ error: "Hanya invoice Draft yang dapat dipublikasikan." }, { status: 409 });
       const biayaVendor = invoice.biayaVendor;
@@ -65,7 +65,10 @@ export async function POST(req: NextRequest) {
       const ppn = Math.round(managementFee * 0.11);
       const pph = Math.round(managementFee * 0.025);
       const totalTagihan = Math.max(0, biayaVendor + managementFee + ppn - pph - totalKlaim);
-      const updated = await prisma.invoice.update({ where: { id: invoice.id }, data: { managementFee, totalKlaim, ppn, pph, totalTagihan, totalAmount: totalTagihan, status: "PUBLISHED", publishedAt: new Date() } });
+      const publishedAt = new Date();
+      const tanggalJatuhTempo = new Date(publishedAt);
+      tanggalJatuhTempo.setDate(tanggalJatuhTempo.getDate() + invoice.vendor.paymentTermsDays);
+      const updated = await prisma.invoice.update({ where: { id: invoice.id }, data: { managementFee, totalKlaim, ppn, pph, totalTagihan, totalAmount: totalTagihan, status: "PUBLISHED", publishedAt, tanggalJatuhTempo } });
       return NextResponse.json(updated);
     }
 
