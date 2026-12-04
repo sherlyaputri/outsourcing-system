@@ -4,6 +4,7 @@ import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { supportedShifts } from "@/lib/attendance-shift";
 import { decryptInitialPassword } from "@/lib/initial-password";
+import { expireMissingSkbn } from "@/lib/expire-missing-skbn";
 
 export const dynamic = "force-dynamic";
 
@@ -17,9 +18,12 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({ error: "Akun vendor tidak memiliki vendor terkait." }, { status: 403 });
     }
 
+    await expireMissingSkbn();
+
     let where: any = { role: "MITRA" };
 
     if (session.user.role === "MITRA") where.id = session.user.id;
+    else where.status = "ACTIVE";
 
     if (session.user.role === "VENDOR") {
       where.vendorId = session.user.vendorId;
@@ -30,16 +34,6 @@ export async function GET(req: NextRequest) {
     if (vendorId && session.user.role === "VM") {
       where.vendorId = vendorId;
     }
-
-    const transitionNow = new Date();
-    await prisma.mitraProfile.updateMany({
-      where: {
-        skbnDeadlineAt: null,
-        user: { is: { ...where, status: "ACTIVE" } },
-        documents: { none: { name: "SKBN" } },
-      },
-      data: { skbnDeadlineAt: new Date(transitionNow.getTime() + 14 * 24 * 60 * 60 * 1000) },
-    });
 
     const mitras = await prisma.user.findMany({
       where,

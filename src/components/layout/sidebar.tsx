@@ -108,7 +108,6 @@ export default function Sidebar({ role, userName, vendorName }: SidebarProps) {
   const pathname = usePathname();
   const [mobileOpen, setMobileOpen] = React.useState(false);
   const [notificationCounts, setNotificationCounts] = React.useState<Record<string, number>>({});
-  const [notificationMessages, setNotificationMessages] = React.useState<Record<string, string[]>>({});
   const navItems = getNavItems(role);
 
   React.useEffect(() => {
@@ -117,10 +116,9 @@ export default function Sidebar({ role, userName, vendorName }: SidebarProps) {
       try {
         const response = await fetch("/api/notifications");
         if (!response.ok) throw new Error(`Notification API returned ${response.status}`);
-        const result = await response.json() as { counts?: Record<string, number>; messages?: Record<string, string[]> } & Record<string, number>;
+        const result = await response.json() as { counts?: Record<string, number> } & Record<string, number>;
         if (active) {
           setNotificationCounts(result.counts || result);
-          setNotificationMessages(result.messages || {});
         }
       } catch (error) {
         console.error("Sidebar notifications error:", error);
@@ -197,9 +195,6 @@ export default function Sidebar({ role, userName, vendorName }: SidebarProps) {
                   </span>
                 )}
               </Link>
-              {notificationMessages[item.href]?.map((message) => (
-                <p key={message} className="mx-3 my-1 rounded bg-amber-50 px-2 py-1.5 text-xs leading-relaxed text-amber-900">{message}</p>
-              ))}
             </div>
           ))}
         </nav>

@@ -5,6 +5,7 @@ import { prisma } from "@/lib/prisma";
 import { Prisma } from "@prisma/client";
 import { MitraRosterDataIncompleteError, returnMitraToRoster } from "@/lib/mitra-roster";
 import { getPositionCode, parseVendorPositionCodes } from "@/lib/vendor-service-pricing";
+import { expireMissingSkbn } from "@/lib/expire-missing-skbn";
 
 export async function GET(req: NextRequest) {
   try {
@@ -12,6 +13,7 @@ export async function GET(req: NextRequest) {
     if (!session) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
+    await expireMissingSkbn();
 
     let where: Prisma.OSRequestWhereInput = {};
     if (session.user.role === "SM") {

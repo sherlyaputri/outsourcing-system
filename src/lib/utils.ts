@@ -70,6 +70,7 @@ export function getStatusColor(status: string): string {
     WAITING_ACTIVATION: 'bg-blue-100 text-blue-800',
     IN_SELECTION: 'bg-yellow-100 text-yellow-800',
     HIRED: 'bg-green-100 text-green-800',
+    EMPLOYEE_ACTIVE: 'bg-blue-100 text-blue-800',
   };
   return colors[status] || 'bg-gray-100 text-gray-800';
 }
@@ -77,6 +78,7 @@ export function getStatusColor(status: string): string {
 export function getStatusLabel(status: string): string {
   const labels: Record<string, string> = {
     ACTIVE: 'Aktif',
+    EMPLOYEE_ACTIVE: 'Siap diajukan',
     INACTIVE: 'Tidak Aktif',
     TIDAK_AKTIF: 'Tidak Aktif',
     NONAKTIF: 'Tidak Aktif',
@@ -111,7 +113,7 @@ export function getStatusLabel(status: string): string {
     OS_NOT_SELECTED: 'Tidak Lolos Seleksi',
     WAITING_SELECTION: 'Menunggu Hasil Proses Seleksi',
     IN_SELECTION: 'Sedang Diajukan',
-    HIRED: 'Sudah Ditempatkan',
+    HIRED: 'Mitra OS Aktif',
     PENAMBAHAN: 'Penambahan',
     PERGANTIAN: 'Pergantian',
     PENGURANGAN: 'Pengurangan',

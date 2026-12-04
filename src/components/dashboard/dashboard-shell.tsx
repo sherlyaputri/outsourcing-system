@@ -21,6 +21,7 @@ export interface DashboardStats {
   approvedRequests?: number;
   approvedTotal?: number;
   rejectedTotal?: number;
+  skbnClosureNotices?: string[];
 }
 
 interface DashboardShellProps {

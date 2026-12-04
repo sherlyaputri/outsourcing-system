@@ -156,14 +156,15 @@ export async function POST(req: NextRequest) {
         vendorId,
         status: "VENDOR_SELECTED",
       },
-      select: { id: true, jumlah: true, type: true, posisi: true, mitraTargets: true, vendorSubmittedAt: true, candidates: { select: { replacementMitraProfileId: true, status: true } } },
+      select: { id: true, jumlah: true, type: true, posisi: true, alasan: true, mitraTargets: true, vendorSubmittedAt: true, candidates: { select: { replacementMitraProfileId: true, status: true } } },
     });
 
     if (!osRequest) {
       return NextResponse.json({ error: "Request tidak ditemukan atau tidak dapat menerima kandidat." }, { status: 404 });
     }
     const vendor = await prisma.vendor.findUnique({ where: { id: vendorId! }, select: { availablePositionCodes: true } });
-    if (!parseVendorPositionCodes(vendor?.availablePositionCodes).includes(getPositionCode(osRequest.posisi))) {
+    if (!parseVendorPositionCodes(vendor?.availablePositionCodes).includes(getPositionCode(osRequest.posisi))
+      && !osRequest.alasan?.startsWith("Otomatis:")) {
       return NextResponse.json({ error: "Vendor tidak diizinkan menyediakan jabatan untuk request ini." }, { status: 403 });
     }
     const allReplacementTargetIds = Array.isArray(osRequest.mitraTargets)
@@ -418,7 +419,7 @@ export async function POST(req: NextRequest) {
             where: {
               id: candidate.vendorEmployeeId,
               vendorId,
-              status: "ACTIVE",
+              status: { in: ["ACTIVE", "INACTIVE"] },
             },
             data: { status: "IN_SELECTION" },
           });

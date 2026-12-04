@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { expireMissingSkbn } from "@/lib/expire-missing-skbn";
 
 const maxImageBytes = 5 * 1024 * 1024;
 const maxTotalImageBytes = 15 * 1024 * 1024;
@@ -22,13 +23,13 @@ export async function GET(req: NextRequest) {
     if (!session || session.user.role !== "VENDOR" || !session.user.vendorId) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
+    await expireMissingSkbn();
 
     const availableOnly = new URL(req.url).searchParams.get("available") === "true";
     const employees = await prisma.vendorEmployee.findMany({
       where: {
         vendorId: session.user.vendorId,
         ...(availableOnly ? {
-          status: "ACTIVE",
           skck: { not: null },
           candidates: { none: { status: { in: ["KANDIDAT", "TERPILIH"] } } },
         } : {}),

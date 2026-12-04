@@ -192,9 +192,11 @@ export async function PATCH(req: NextRequest) {
     if (action === "SAVE_SERVICE_SETTINGS") {
       const availablePositionCodes: unknown = body.availablePositionCodes;
       const servicePricing: unknown = body.servicePricing;
+      const paymentTermsDays = Number(body.paymentTermsDays);
       const validPositionCodes = new Set<string>(VENDOR_POSITIONS.map((position) => position.code));
       const validLocations = new Set<string>(VENDOR_LOCATIONS);
-      if (!vendorId || !Array.isArray(availablePositionCodes) || !Array.isArray(servicePricing)) {
+      if (!vendorId || !Array.isArray(availablePositionCodes) || !Array.isArray(servicePricing)
+        || !Number.isInteger(paymentTermsDays) || paymentTermsDays < 0 || paymentTermsDays > 365) {
         return NextResponse.json({ error: "Data jabatan dan tarif vendor tidak valid." }, { status: 400 });
       }
       if (
@@ -231,6 +233,7 @@ export async function PATCH(req: NextRequest) {
         data: {
           availablePositionCodes: JSON.stringify(availablePositionCodes),
           servicePricing: JSON.stringify(normalizedPricing),
+          paymentTermsDays,
         },
       });
       return NextResponse.json({

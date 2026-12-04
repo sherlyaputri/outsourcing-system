@@ -3,6 +3,7 @@ import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { getMitraShift } from "@/lib/mitra-shift";
+import { expireMissingSkbn } from "@/lib/expire-missing-skbn";
 
 export const dynamic = "force-dynamic";
 
@@ -44,15 +45,28 @@ export async function GET() {
       const waktuKerja = await getMitraShift(session.user.id, session.user.email);
       stats = { totalAbsensi, sudahAbsenHariIni: !!absensiHariIni, absensiHariIni, waktuKerja };
     } else if (role === "VENDOR") {
-      const totalMitra = await prisma.user.count({
-        where: { vendorId, role: "MITRA", status: "ACTIVE" },
-      });
-      const totalKlaim = await prisma.claim.count({ where: { vendorId: vendorId! } });
-      const totalInvoice = await prisma.invoice.count({ where: { vendorId: vendorId! } });
-      const pendingAccountReqs = await prisma.accountRequest.count({
-        where: { requesterId: session.user.id, status: "PENDING" },
-      });
-      stats = { totalMitra, totalKlaim, totalInvoice, pendingAccountReqs };
+      await expireMissingSkbn();
+      const [totalMitra, totalKlaim, totalInvoice, pendingAccountReqs, overdueSkbnMitras] = await Promise.all([
+        prisma.user.count({ where: { vendorId, role: "MITRA", status: "ACTIVE" } }),
+        prisma.claim.count({ where: { vendorId: vendorId! } }),
+        prisma.invoice.count({ where: { vendorId: vendorId! } }),
+        prisma.accountRequest.count({ where: { requesterId: session.user.id, status: "PENDING" } }),
+        prisma.mitraProfile.findMany({
+          where: {
+            vendorId: vendorId!,
+            status: "INACTIVE",
+            skbnDeadlineAt: { lte: new Date() },
+            documents: { none: { name: "SKBN" } },
+            user: { is: { status: "CLOSED" } },
+          },
+          select: { user: { select: { name: true } } },
+          orderBy: { user: { name: "asc" } },
+        }),
+      ]);
+      const skbnClosureNotices = overdueSkbnMitras.map(({ user }) =>
+        `Akun Mitra ${user.name} ditutup karena SKBN melewati tenggat. Tugaskan Mitra OS pengganti.`,
+      );
+      stats = { totalMitra, totalKlaim, totalInvoice, pendingAccountReqs, skbnClosureNotices };
     } else if (role === "FINANCE") {
       const totalInvoice = await prisma.invoice.count();
       const totalKlaim = await prisma.claim.count();

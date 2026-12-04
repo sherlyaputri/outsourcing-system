@@ -9,25 +9,36 @@ export default function VendorDashboardPage() {
   return (
     <DashboardShell allowedRoles={["VENDOR"]}>
       {(stats: DashboardStats) => (
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
-          <StatCard
-            title="Total Mitra OS"
-            value={stats.totalMitra || 0}
-            icon={<Users size={24} />}
-            href="/dashboard/mitra"
-          />
-          <StatCard
-            title="Total Invoice"
-            value={stats.totalInvoice || 0}
-            icon={<Receipt size={24} />}
-            href="/dashboard/invoice"
-          />
-          <StatCard
-            title="Pending Akun"
-            value={stats.pendingAccountReqs || 0}
-            icon={<UserPlus size={24} />}
-            href="/dashboard/request-os"
-          />
+        <div className="space-y-4">
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
+            <StatCard
+              title="Total Mitra OS"
+              value={stats.totalMitra || 0}
+              icon={<Users size={24} />}
+              href="/dashboard/mitra"
+            />
+            <StatCard
+              title="Total Invoice"
+              value={stats.totalInvoice || 0}
+              icon={<Receipt size={24} />}
+              href="/dashboard/invoice"
+            />
+            <StatCard
+              title="Pending Akun"
+              value={stats.pendingAccountReqs || 0}
+              icon={<UserPlus size={24} />}
+              href="/dashboard/request-os"
+            />
+          </div>
+          {stats.skbnClosureNotices?.length ? (
+            <div className="space-y-2" aria-label="Pemberitahuan akun Mitra ditutup">
+              {stats.skbnClosureNotices.map((notice) => (
+                <div key={notice} role="status" className="rounded-md border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-950">
+                  {notice}
+                </div>
+              ))}
+            </div>
+          ) : null}
         </div>
       )}
     </DashboardShell>

@@ -599,7 +599,7 @@ export function MitraManagementPage() {
                 {(session?.user.role === "VENDOR" || session?.user.role === "VM") && (
                   <TableCell>
                     <div className="min-w-32 text-xs">
-                      {mitra.mitraProfile && ["ACTIVE", "CLOSED"].includes(mitra.status)
+                      {mitra.mitraProfile && mitra.status === "ACTIVE"
                         ? mitra.mitraProfile.documents?.some((document) => document.name === "SKBN")
                           ? <p>SKBN sudah diunggah</p>
                           : <>
@@ -1883,7 +1883,7 @@ function VendorEmployeeDetailDialog({
               </div>
 
               <div>
-                <StatusBadge status={employee.status} className="px-3 py-1 text-xs font-semibold shadow-xs" />
+                <StatusBadge status={employee.status === "ACTIVE" ? "EMPLOYEE_ACTIVE" : employee.status} className="px-3 py-1 text-xs font-semibold shadow-xs" />
               </div>
 
               <div className="w-full space-y-1">
@@ -1952,7 +1952,7 @@ function VendorEmployeeDetailDialog({
                   </div>
                   <div>
                     <span className="text-muted-foreground block text-[11px]">Status Karyawan</span>
-                    <span className="font-medium text-foreground">{employee.status === "ACTIVE" ? "Aktif (Tersedia diajukan)" : "Nonaktif"}</span>
+                    <span className="font-medium text-foreground">{employee.status === "ACTIVE" ? "Siap diajukan" : "Tidak Aktif"}</span>
                   </div>
                   <div className="sm:col-span-2">
                     <span className="text-muted-foreground block text-[11px]">Alamat Sesuai KTP</span>
@@ -2209,7 +2209,6 @@ export function VendorEmployeesPage() {
         noSim: form.get("noSim"),
         phone: form.get("phone"),
         email: form.get("email"),
-        status: form.get("status"),
         alamat: form.get("alamat"),
         ...employeeAddress,
         domisiliSesuaiKtp: employeeDomicileSameAsKtp,
@@ -2330,7 +2329,7 @@ export function VendorEmployeesPage() {
                       </Button>
                     </div>
                   </TableCell>
-                  <TableCell><StatusBadge status={employee.status} /></TableCell>
+                  <TableCell><StatusBadge status={employee.status === "ACTIVE" ? "EMPLOYEE_ACTIVE" : employee.status} /></TableCell>
                 </TableRow>
               );
             })}
@@ -2382,13 +2381,6 @@ export function VendorEmployeesPage() {
                 </select>
               </label>
               <label className="space-y-1 text-sm">Nomor SIM<OptionalMark /><input className={fieldClass} name="noSim" inputMode="numeric" defaultValue={editingEmployee.noSim || ""} /></label>
-              <label className="space-y-1 text-sm md:col-span-2">
-                Status Karyawan<RequiredMark />
-                <select className={fieldClass} name="status" defaultValue={editingEmployee.status || "ACTIVE"} required>
-                  <option value="ACTIVE">Aktif (Dapat diajukan sebagai kandidat)</option>
-                  <option value="INACTIVE">Nonaktif</option>
-                </select>
-              </label>
               <p className="text-sm font-medium md:col-span-2">Alamat sesuai KTP</p>
               <RegionPicker value={employeeAddress} onChange={(field, value) => {
                 if (field === "provinsi" || field === "kabKota" || field === "kecamatan" || field === "kelurahan") {
@@ -2510,6 +2502,7 @@ export function VendorManagementPage() {
         vendorId: serviceSettings.vendorId,
         availablePositionCodes: serviceSettings.availablePositionCodes,
         servicePricing: serviceSettings.servicePricing,
+        paymentTermsDays: Number(detailVendor?.paymentTermsDays ?? 30),
       });
       setDetailVendor((current) => current?.id === serviceSettings.vendorId ? { ...current, ...updated } : current);
       setServiceSettings({ ...serviceSettings, availablePositionCodes: updated.availablePositionCodes, servicePricing: updated.servicePricing });
@@ -2533,18 +2526,6 @@ export function VendorManagementPage() {
     } finally {
       setSaving(false);
     }
-  }
-
-  async function saveVendorPaymentTerms() {
-    if (!detailVendor) return;
-    setError(null); setSaving(true);
-    try {
-      const updated = await sendJson("/api/vendor", "PATCH", { action: "UPDATE_PAYMENT_TERMS", vendorId: detailVendor.id, paymentTermsDays: Number(detailVendor.paymentTermsDays ?? 30) });
-      setDetailVendor((current) => current?.id === detailVendor.id ? { ...current, ...updated } : current);
-      vendors.reload();
-    } catch (saveError) {
-      setError(saveError instanceof Error ? saveError.message : "Gagal menyimpan TOP vendor.");
-    } finally { setSaving(false); }
   }
 
   async function generateVendorCredentials(vendor: Vendor) {
@@ -2664,12 +2645,11 @@ export function VendorManagementPage() {
           <p>Nama Vendor: <strong>{detailVendor.name}</strong></p><p>Status: <StatusBadge status={detailVendor.status} /></p>
           <p>Email: <strong>{detailVendor.email || "-"}</strong></p><p>No. Telepon: <strong>{detailVendor.phone || "-"}</strong></p>
           <p>Jumlah Mitra OS: <strong>{detailVendor._count?.users || 0}</strong></p>
-          <label className="space-y-1">TOP (hari)<input className={fieldClass} type="number" min="0" max="365" step="1" value={detailVendor.paymentTermsDays ?? 30} disabled={saving} onChange={(event) => setDetailVendor({ ...detailVendor, paymentTermsDays: Number(event.target.value) })} /></label>
-          <div className="flex items-end"><Button type="button" size="sm" disabled={saving} onClick={() => void saveVendorPaymentTerms()}>Simpan TOP</Button></div>
           <p>Alamat: <strong>{detailVendor.address || "-"}</strong></p><p>NPWP: <strong>{detailVendor.npwp || "-"}</strong></p>
           <p>Nama PIC: <strong>{detailVendor.picName || "-"}</strong></p><p>No. HP PIC: <strong>{detailVendor.picPhone || "-"}</strong></p>
           <p>Status pajak: <strong>{detailVendor.companyTaxStatus === "NON_PKP" ? "Non-PKP" : detailVendor.companyTaxStatus || "-"}</strong></p>
           <p>Nama rekening: <strong>{detailVendor.bankAccountName || "-"}</strong></p><p>No. rekening: <strong>{detailVendor.bankAccountNumber || "-"}</strong></p>
+          <label className="space-y-1">TOP (hari)<input className={fieldClass} type="number" min="0" max="365" step="1" value={detailVendor.paymentTermsDays ?? 30} disabled={saving} onChange={(event) => setDetailVendor({ ...detailVendor, paymentTermsDays: Number(event.target.value) })} /></label>
           {detailVendor.removalReason && <p className="sm:col-span-2">Alasan tidak digunakan: <strong>{detailVendor.removalReason}</strong></p>}
           {detailVendor.initialPassword && <div className="rounded-md border border-blue-200 bg-blue-50 p-4 sm:col-span-2"><h3 className="mb-2 font-semibold">Kredensial Vendor OS</h3><p>Username: <strong>{detailVendor.initialUsername || detailVendor.email}</strong></p><p>Password awal: <code className="break-all">{detailVendor.initialPassword}</code></p><p className="mt-2 text-xs text-muted-foreground">Kredensial tersedia sampai Vendor mengganti password pertamanya.</p></div>}
           {serviceSettings && <section className="space-y-4 border-t pt-4 sm:col-span-2">
@@ -3108,6 +3088,7 @@ export function AccountApprovalPage() {
       await sendJson("/api/mitra/skbn/approval", "PATCH", { documentId, status });
       if (status !== "VIEWED") setSkbnReviews((current) => current.filter((doc) => doc.id !== documentId));
       else setSkbnReviews((current) => current.map((doc) => doc.id === documentId ? { ...doc, viewedAt: new Date().toISOString() } : doc));
+      if (status !== "VIEWED") window.dispatchEvent(new Event("dashboard:notifications-refresh"));
     } catch (reviewError) { setError(reviewError instanceof Error ? reviewError.message : "Gagal memproses SKBN."); }
     finally { setBusyId(null); }
   }

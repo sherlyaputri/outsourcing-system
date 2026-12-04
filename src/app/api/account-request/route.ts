@@ -387,7 +387,7 @@ export async function PATCH(req: NextRequest) {
               data: { status: "HIRED" },
             });
           }
-          if (accountReq.candidate.replacementMitraProfileId) {
+          if (accountReq.candidate.replacementMitraProfileId && accountReq.candidate.replacementMitraProfile?.status === "ACTIVE") {
             await returnMitraToRoster(tx, accountReq.candidate.replacementMitraProfileId);
           }
 
