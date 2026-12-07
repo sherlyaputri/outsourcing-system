@@ -3,7 +3,7 @@ import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { supportedShifts } from "@/lib/attendance-shift";
-import { decryptInitialPassword } from "@/lib/initial-password";
+import { tryDecryptInitialPassword } from "@/lib/initial-password";
 import { expireMissingSkbn } from "@/lib/expire-missing-skbn";
 
 export const dynamic = "force-dynamic";
@@ -91,7 +91,7 @@ export async function GET(req: NextRequest) {
     return NextResponse.json(mitras.map(({ initialPasswordEncrypted, ...mitra }) => ({
       ...mitra,
       ...(session.user.role === "VENDOR"
-        ? { initialPassword: initialPasswordEncrypted ? decryptInitialPassword(initialPasswordEncrypted) : null }
+        ? { initialPassword: tryDecryptInitialPassword(initialPasswordEncrypted) }
         : {}),
     })));
   } catch (error) {

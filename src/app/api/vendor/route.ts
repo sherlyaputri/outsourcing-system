@@ -3,7 +3,7 @@ import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import bcrypt from "bcryptjs";
-import { decryptInitialPassword, encryptInitialPassword, generateInitialPassword } from "@/lib/initial-password";
+import { encryptInitialPassword, generateInitialPassword, tryDecryptInitialPassword } from "@/lib/initial-password";
 import { parseVendorPositionCodes, parseVendorServicePricing, VENDOR_LOCATIONS, VENDOR_POSITIONS } from "@/lib/vendor-service-pricing";
 
 export const dynamic = "force-dynamic";
@@ -42,9 +42,7 @@ export async function GET() {
           availablePositionCodes: parseVendorPositionCodes(vendor.availablePositionCodes),
           servicePricing: parseVendorServicePricing(vendor.servicePricing),
           initialUsername: vendorUser?.email || vendor.email || null,
-          initialPassword: vendorUser?.initialPasswordEncrypted
-            ? decryptInitialPassword(vendorUser.initialPasswordEncrypted)
-            : null,
+          initialPassword: tryDecryptInitialPassword(vendorUser?.initialPasswordEncrypted),
         };
       }));
     }

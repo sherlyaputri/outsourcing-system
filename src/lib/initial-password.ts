@@ -27,3 +27,12 @@ export function decryptInitialPassword(value: string) {
     decipher.final(),
   ]).toString("utf8");
 }
+
+export function tryDecryptInitialPassword(value?: string | null): string | null {
+  if (!value) return null;
+  try {
+    return decryptInitialPassword(value);
+  } catch {
+    return null;
+  }
+}
