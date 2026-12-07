@@ -31,6 +31,8 @@ model User {
   accountRequests    AccountRequest[] @relation("AccountRequestCreator")
   handledAccountReqs AccountRequest[] @relation("AccountRequestHandler")
   attendanceAppeals  AttendanceAppeal[]
+
+  @@map("user")
 }
 
 model Vendor {
@@ -62,6 +64,8 @@ model Vendor {
   invoices      Invoice[]
   attendanceAppeals AttendanceAppeal[]
   osRequests    OSRequest[]      @relation("OSRequestVendor")
+
+  @@map("vendor")
 }
 
 model MitraProfile {
@@ -110,6 +114,7 @@ model MitraProfile {
   replacementCandidates Candidate[]     @relation("ReplacementTarget")
 
   @@index([idMitraOs])
+  @@map("mitraprofile")
 }
 
 model MitraDocument {
@@ -126,6 +131,7 @@ model MitraDocument {
   createdAt      DateTime     @default(now())
 
   @@index([mitraProfileId])
+  @@map("mitradocument")
 }
 
 model AttendanceAppeal {
@@ -145,6 +151,7 @@ model AttendanceAppeal {
   createdAt  DateTime @default(now())
   @@index([vendorId, status, date])
   @@index([userId, date])
+  @@map("attendanceappeal")
 }
 
 model Attendance {
@@ -164,6 +171,8 @@ model Attendance {
   note              String?   @db.Text
   createdAt         DateTime  @default(now())
   updatedAt         DateTime  @updatedAt
+
+  @@map("attendance")
 }
 
 model OSRequest {
@@ -190,6 +199,8 @@ model OSRequest {
 
   approvals  Approval[]
   candidates Candidate[]
+
+  @@map("osrequest")
 }
 
 model Approval {
@@ -205,6 +216,8 @@ model Approval {
   catatan     String?   @db.Text
   createdAt   DateTime  @default(now())
   updatedAt   DateTime  @updatedAt
+
+  @@map("approval")
 }
 
 model Candidate {
@@ -253,6 +266,8 @@ model Candidate {
   alasanKeputusan           String?         @db.Text
   createdAt                 DateTime        @default(now())
   updatedAt                 DateTime        @updatedAt
+
+  @@map("candidate")
 }
 
 model VendorEmployee {
@@ -286,6 +301,7 @@ model VendorEmployee {
 
   @@index([vendorId, status])
   @@index([email])
+  @@map("vendoremployee")
 }
 
 model AccountRequest {
@@ -304,6 +320,8 @@ model AccountRequest {
   candidate   Candidate?
   createdAt   DateTime   @default(now())
   updatedAt   DateTime   @updatedAt
+
+  @@map("accountrequest")
 }
 
 model Claim {
@@ -322,6 +340,8 @@ model Claim {
   invoice     Invoice? @relation(fields: [invoiceId], references: [id], onDelete: SetNull)
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
+
+  @@map("claim")
 }
 
 model Invoice {
@@ -359,4 +379,6 @@ model Invoice {
   claims             Claim[]
   createdAt          DateTime  @default(now())
   updatedAt          DateTime  @updatedAt
+
+  @@map("invoice")
 }

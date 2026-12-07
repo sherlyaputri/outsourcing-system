@@ -86,7 +86,7 @@ export async function POST(req: NextRequest) {
           },
         });
         await tx.$executeRaw(Prisma.sql`
-          UPDATE Attendance
+          UPDATE attendance
           SET latitudeCheckOut = ${latitude}, longitudeCheckOut = ${longitude}
           WHERE id = ${existing.id}
         `);

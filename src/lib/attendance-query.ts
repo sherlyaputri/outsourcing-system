@@ -156,7 +156,7 @@ export async function queryAttendances(
         }>
       >(Prisma.sql`
         SELECT id, latitudeCheckOut, longitudeCheckOut
-        FROM Attendance
+        FROM attendance
         WHERE id IN (${Prisma.join(attendances.map(({ id }) => id))})
       `)
     : [];
