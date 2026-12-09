@@ -130,7 +130,8 @@ export async function POST(req: NextRequest) {
 
     const body = await req.json();
     const { action, osRequestId } = body;
-    if (action !== "REQUEST_CANDIDATE_ACCOUNTS" || typeof osRequestId !== "string" || !session.user.vendorId) {
+    const vendorId = session.user.vendorId;
+    if (action !== "REQUEST_CANDIDATE_ACCOUNTS" || typeof osRequestId !== "string" || !vendorId) {
       return NextResponse.json({ error: "Request akun harus berasal dari kandidat pada Request OS." }, { status: 400 });
     }
 
@@ -138,8 +139,11 @@ export async function POST(req: NextRequest) {
       const osRequest = await tx.oSRequest.findFirst({
         where: {
           id: osRequestId,
-          vendorId: session.user.vendorId,
-          status: "WAITING_VENDOR_REQUEST",
+          status: { in: ["WAITING_VENDOR_REQUEST", "WAITING_ACTIVATION"] },
+          OR: [
+            { vendorId },
+            { vendorAssignments: { some: { vendorId } } },
+          ],
         },
         select: { id: true },
       });
@@ -147,7 +151,7 @@ export async function POST(req: NextRequest) {
 
       const requested = await tx.accountRequest.updateMany({
         where: {
-          requesterId: session.user.id,
+          vendorId,
           status: "WAITING_SELECTION",
           candidate: { is: { osRequestId, status: "TERPILIH" } },
         },
@@ -413,6 +417,12 @@ export async function PATCH(req: NextRequest) {
               candidate: { is: { osRequestId: accountReq.candidate.osRequestId } },
             },
           });
+          const waitingVendorRequestCount = await tx.accountRequest.count({
+            where: {
+              status: "WAITING_SELECTION",
+              candidate: { is: { osRequestId: accountReq.candidate.osRequestId, status: "TERPILIH" } },
+            },
+          });
           const activatedCount = await tx.candidate.count({
             where: { osRequestId: accountReq.candidate.osRequestId, status: "ACTIVATED" },
           });
@@ -420,6 +430,11 @@ export async function PATCH(req: NextRequest) {
             await tx.oSRequest.update({
               where: { id: accountReq.candidate.osRequestId },
               data: { status: "COMPLETED" },
+            });
+          } else if (pendingCount === 0 && waitingVendorRequestCount > 0) {
+            await tx.oSRequest.update({
+              where: { id: accountReq.candidate.osRequestId },
+              data: { status: "WAITING_VENDOR_REQUEST" },
             });
           } else if (pendingCount === 0) {
             await tx.oSRequest.update({
@@ -471,7 +486,18 @@ export async function PATCH(req: NextRequest) {
             candidate: { is: { osRequestId: accountReq.candidate.osRequestId } },
           },
         });
-        if (pendingCount === 0) {
+        const waitingVendorRequestCount = await tx.accountRequest.count({
+          where: {
+            status: "WAITING_SELECTION",
+            candidate: { is: { osRequestId: accountReq.candidate.osRequestId, status: "TERPILIH" } },
+          },
+        });
+        if (pendingCount === 0 && waitingVendorRequestCount > 0) {
+          await tx.oSRequest.update({
+            where: { id: accountReq.candidate.osRequestId },
+            data: { status: "WAITING_VENDOR_REQUEST" },
+          });
+        } else if (pendingCount === 0) {
           const activatedCount = await tx.candidate.count({
             where: { osRequestId: accountReq.candidate.osRequestId, status: "ACTIVATED" },
           });

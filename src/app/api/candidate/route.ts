@@ -154,15 +154,46 @@ export async function POST(req: NextRequest) {
     const osRequest = await prisma.oSRequest.findFirst({
       where: {
         id: osRequestId,
-        vendorId,
-        status: "VENDOR_SELECTED",
+        OR: [
+          {
+            vendorId,
+            status: "VENDOR_SELECTED",
+          },
+          {
+            type: "PENAMBAHAN",
+            status: { in: ["VENDOR_SELECTED", "WAITING_SELECTION"] },
+            vendorAssignments: {
+              some: {
+                vendorId,
+                status: "OPEN",
+              },
+            },
+          },
+        ],
       },
-      select: { id: true, jumlah: true, type: true, posisi: true, alasan: true, mitraTargets: true, vendorSubmittedAt: true, candidates: { select: { replacementMitraProfileId: true, status: true } } },
+      select: {
+        id: true,
+        jumlah: true,
+        type: true,
+        status: true,
+        vendorId: true,
+        posisi: true,
+        alasan: true,
+        mitraTargets: true,
+        vendorSubmittedAt: true,
+        vendorAssignments: {
+          where: { vendorId },
+          select: { id: true, status: true },
+        },
+        candidates: { select: { replacementMitraProfileId: true, status: true, vendorId: true } },
+      },
     });
 
     if (!osRequest) {
       return NextResponse.json({ error: "Request tidak ditemukan atau tidak dapat menerima kandidat." }, { status: 404 });
     }
+    const vendorAssignment = osRequest.vendorAssignments[0] || null;
+    const isBroadcastRequest = Boolean(vendorAssignment);
     const vendor = await prisma.vendor.findUnique({ where: { id: vendorId! }, select: { availablePositionCodes: true } });
     if (!parseVendorPositionCodes(vendor?.availablePositionCodes).includes(getPositionCode(osRequest.posisi))
       && !osRequest.alasan?.startsWith("Otomatis:")) {
@@ -244,11 +275,14 @@ export async function POST(req: NextRequest) {
       };
     });
 
-    const existingCandidates = await prisma.candidate.findMany({ where: { osRequestId }, select: { status: true } });
+    const existingCandidates = await prisma.candidate.findMany({
+      where: isBroadcastRequest ? { osRequestId, vendorId } : { osRequestId },
+      select: { status: true },
+    });
     if (existingCandidates.length > 0 && (
       osRequest.type !== "PERGANTIAN" || existingCandidates.some((candidate) => candidate.status === "KANDIDAT")
     )) {
-      return NextResponse.json({ error: "Data kandidat untuk request ini sudah pernah dikirim." }, { status: 409 });
+      return NextResponse.json({ error: "Data kandidat dari vendor Anda untuk request ini sudah pernah dikirim." }, { status: 409 });
     }
 
     for (const candidate of submittedCandidates) {
@@ -403,18 +437,46 @@ export async function POST(req: NextRequest) {
     }
 
     const submitted = await prisma.$transaction(async (tx) => {
-      const reservedRequest = await tx.oSRequest.updateMany({
-        where: {
-          id: osRequestId,
-          vendorId,
-          status: "VENDOR_SELECTED",
-        },
-        data: {
-          status: "WAITING_SELECTION",
-          ...(osRequest.vendorSubmittedAt ? {} : { vendorSubmittedAt: new Date() }),
-        },
-      });
-      if (reservedRequest.count !== 1) return false;
+      if (isBroadcastRequest && vendorAssignment) {
+        const reservedAssignment = await tx.oSRequestVendor.updateMany({
+          where: {
+            id: vendorAssignment.id,
+            osRequestId,
+            vendorId,
+            status: "OPEN",
+          },
+          data: {
+            status: "SUBMITTED",
+            submittedAt: new Date(),
+          },
+        });
+        if (reservedAssignment.count !== 1) return false;
+
+        const reservedRequest = await tx.oSRequest.updateMany({
+          where: {
+            id: osRequestId,
+            status: { in: ["VENDOR_SELECTED", "WAITING_SELECTION"] },
+          },
+          data: {
+            status: "WAITING_SELECTION",
+            ...(osRequest.vendorSubmittedAt ? {} : { vendorSubmittedAt: new Date() }),
+          },
+        });
+        if (reservedRequest.count !== 1) return false;
+      } else {
+        const reservedRequest = await tx.oSRequest.updateMany({
+          where: {
+            id: osRequestId,
+            vendorId,
+            status: "VENDOR_SELECTED",
+          },
+          data: {
+            status: "WAITING_SELECTION",
+            ...(osRequest.vendorSubmittedAt ? {} : { vendorSubmittedAt: new Date() }),
+          },
+        });
+        if (reservedRequest.count !== 1) return false;
+      }
 
       for (let index = 0; index < normalizedCandidates.length; index += 1) {
         const candidate = normalizedCandidates[index];
@@ -444,6 +506,7 @@ export async function POST(req: NextRequest) {
         await tx.candidate.create({
           data: {
             osRequestId,
+            vendorId,
             accountRequestId: accountRequest.id,
             name: candidate.name,
             nik: candidate.nik,
@@ -626,13 +689,40 @@ export async function PATCH(req: NextRequest) {
         const selectedCount = await tx.candidate.count({
           where: { osRequestId: candidate.osRequestId, status: { in: ["TERPILIH", "ACTIVATED"] } },
         });
-        const replacementRequest = candidate.osRequest.type === "PERGANTIAN";
-        await tx.oSRequest.update({
-          where: { id: candidate.osRequestId },
-          data: { status: replacementRequest && selectedCount < candidate.osRequest.jumlah
-            ? "VENDOR_SELECTED"
-            : selectedCount > 0 ? "WAITING_VENDOR_REQUEST" : "NOT_SELECTED" },
+        const openVendorAssignments = await tx.oSRequestVendor.count({
+          where: { osRequestId: candidate.osRequestId, status: "OPEN" },
         });
+        const replacementRequest = candidate.osRequest.type === "PERGANTIAN";
+        if (replacementRequest) {
+          await tx.oSRequest.update({
+            where: { id: candidate.osRequestId },
+            data: {
+              status: selectedCount < candidate.osRequest.jumlah
+                ? "VENDOR_SELECTED"
+                : selectedCount > 0 ? "WAITING_VENDOR_REQUEST" : "NOT_SELECTED",
+            },
+          });
+        } else if (selectedCount >= candidate.osRequest.jumlah) {
+          await tx.oSRequestVendor.updateMany({
+            where: { osRequestId: candidate.osRequestId, status: "OPEN" },
+            data: { status: "CLOSED" },
+          });
+          await tx.oSRequest.update({
+            where: { id: candidate.osRequestId },
+            data: { status: "WAITING_VENDOR_REQUEST" },
+          });
+        } else if (openVendorAssignments > 0) {
+          // Keep request open so other eligible vendors can still submit candidates
+          await tx.oSRequest.update({
+            where: { id: candidate.osRequestId },
+            data: { status: "VENDOR_SELECTED" },
+          });
+        } else {
+          await tx.oSRequest.update({
+            where: { id: candidate.osRequestId },
+            data: { status: selectedCount > 0 ? "WAITING_VENDOR_REQUEST" : "NOT_SELECTED" },
+          });
+        }
       } else {
         await tx.oSRequest.updateMany({
           where: { id: candidate.osRequestId, status: "IN_PROGRESS" },
