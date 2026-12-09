@@ -104,6 +104,7 @@ export async function POST(req: NextRequest) {
     const {
       type,
       jumlah,
+      tanggalMulaiKerja,
       idMitraOs,
       posisi,
       penempatan,
@@ -117,6 +118,14 @@ export async function POST(req: NextRequest) {
 
     if (!Number.isInteger(jumlah) || jumlah < 1) {
       return NextResponse.json({ error: "Jumlah harus minimal 1" }, { status: 400 });
+    }
+
+    if (typeof tanggalMulaiKerja !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(tanggalMulaiKerja)) {
+      return NextResponse.json({ error: "Tanggal mulai kerja wajib diisi dengan tanggal yang valid." }, { status: 400 });
+    }
+    const parsedStartDate = new Date(`${tanggalMulaiKerja}T00:00:00.000Z`);
+    if (Number.isNaN(parsedStartDate.getTime()) || parsedStartDate.toISOString().slice(0, 10) !== tanggalMulaiKerja) {
+      return NextResponse.json({ error: "Tanggal mulai kerja tidak valid." }, { status: 400 });
     }
 
     if (jumlah > 10) {
@@ -220,6 +229,7 @@ export async function POST(req: NextRequest) {
         data: {
           type,
           jumlah,
+          tanggalMulaiKerja: parsedStartDate,
           idMitraOs: needsMitraId ? mitraOsIds[0] : null,
           mitraTargets: needsMitraId ? orderedTargetProfiles.map((profile) => profile.id) : Prisma.JsonNull,
           idPergantian: type === "PERGANTIAN" ? mitraOsIds[0] : null,

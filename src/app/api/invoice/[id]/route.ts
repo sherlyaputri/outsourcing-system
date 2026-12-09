@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { getFakturPajakDeadline } from "@/lib/invoice";
 
 export async function GET(
   req: NextRequest,
@@ -19,6 +20,9 @@ export async function GET(
         vendorId: true,
         dokumen: true,
         dokumenNama: true,
+        fakturPajak: true,
+        fakturPajakNama: true,
+        status: true,
         buktiTransfer: true,
         buktiTransferNama: true,
       },
@@ -27,12 +31,16 @@ export async function GET(
     if (!invoice || (session.user.role === "VENDOR" && invoice.vendorId !== session.user.vendorId)) {
       return NextResponse.json({ error: "Dokumen invoice tidak ditemukan" }, { status: 404 });
     }
-    if (session.user.role === "VENDOR" && !["PUBLISHED", "PAID"].includes((await prisma.invoice.findUnique({ where: { id: params.id }, select: { status: true } }))?.status || "")) {
+    if (session.user.role === "VENDOR" && !["PUBLISHED", "PAID"].includes(invoice.status)) {
       return NextResponse.json({ error: "Invoice tidak ditemukan" }, { status: 404 });
     }
-    const isTransferProof = new URL(req.url).searchParams.get("type") === "transfer";
-    const document = isTransferProof ? invoice.buktiTransfer : invoice.dokumen;
-    const documentName = isTransferProof ? invoice.buktiTransferNama : invoice.dokumenNama;
+    const documentType = new URL(req.url).searchParams.get("type");
+    const document = documentType === "transfer"
+      ? invoice.buktiTransfer
+      : documentType === "faktur-pajak" ? invoice.fakturPajak : invoice.dokumen;
+    const documentName = documentType === "transfer"
+      ? invoice.buktiTransferNama
+      : documentType === "faktur-pajak" ? invoice.fakturPajakNama : invoice.dokumenNama;
     if (!document || !documentName) {
       return NextResponse.json({ error: "Dokumen invoice tidak tersedia" }, { status: 404 });
     }
@@ -59,11 +67,67 @@ export async function GET(
 export async function PATCH(req: NextRequest, { params }: { params: { id: string } }) {
   try {
     const session = await getServerSession(authOptions);
-    if (!session || session.user.role !== "FINANCE") {
+    if (!session) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
     const body = await req.json();
+    if (body.action === "UPLOAD_FAKTUR_PAJAK") {
+      if (session.user.role !== "VENDOR" || !session.user.vendorId) {
+        return NextResponse.json({ error: "Hanya akun vendor yang terkait dapat mengunggah faktur pajak." }, { status: 403 });
+      }
+      if (typeof body.fakturPajak !== "string" || typeof body.fakturPajakNama !== "string") {
+        return NextResponse.json({ error: "Faktur pajak wajib diunggah." }, { status: 400 });
+      }
+      const fileMatch = body.fakturPajak.match(
+        /^data:(application\/pdf|image\/jpeg|image\/png);base64,([A-Za-z0-9+/]+={0,2})$/,
+      );
+      if (!fileMatch) {
+        return NextResponse.json({ error: "Faktur pajak harus berupa PDF, JPG, atau PNG." }, { status: 400 });
+      }
+      const fileSize = Buffer.from(fileMatch[2], "base64").length;
+      if (fileSize === 0 || fileSize > 5 * 1024 * 1024) {
+        return NextResponse.json({ error: "Ukuran faktur pajak maksimal 5 MB." }, { status: 400 });
+      }
+
+      const invoice = await prisma.invoice.findFirst({
+        where: {
+          id: params.id,
+          vendorId: session.user.vendorId,
+        },
+        select: { id: true, status: true, statusPembayaran: true, publishedAt: true },
+      });
+      if (!invoice) {
+        return NextResponse.json({ error: "Invoice tidak ditemukan." }, { status: 404 });
+      }
+      if (invoice.status !== "PUBLISHED" || invoice.statusPembayaran === "PAID") {
+        return NextResponse.json({ error: "Faktur pajak tidak dapat diunggah atau diganti setelah pembayaran dikonfirmasi." }, { status: 409 });
+      }
+      const deadline = getFakturPajakDeadline(invoice.publishedAt);
+      if (!deadline) {
+        return NextResponse.json({ error: "Waktu publikasi invoice tidak tersedia." }, { status: 409 });
+      }
+
+      const uploadedAt = new Date();
+      const updated = await prisma.invoice.update({
+        where: { id: invoice.id },
+        data: {
+          fakturPajak: body.fakturPajak,
+          fakturPajakNama: body.fakturPajakNama.replace(/[\r\n]/g, "_").slice(0, 255),
+          fakturPajakUploadedAt: uploadedAt,
+        },
+        select: { id: true, fakturPajakNama: true, fakturPajakUploadedAt: true },
+      });
+      return NextResponse.json({
+        ...updated,
+        fakturPajakDeadlineAt: deadline,
+        terlambat: uploadedAt > deadline,
+      });
+    }
+
+    if (session.user.role !== "FINANCE") {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
     if (typeof body.buktiTransfer !== "string" || typeof body.buktiTransferNama !== "string" || !Number.isFinite(body.nominalPembayaran) || body.nominalPembayaran <= 0 || typeof body.tanggalPembayaran !== "string" || Number.isNaN(new Date(body.tanggalPembayaran).getTime())) {
       return NextResponse.json({ error: "Nominal, tanggal pembayaran, dan bukti transfer wajib diisi." }, { status: 400 });
     }
@@ -80,13 +144,16 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
 
     const invoice = await prisma.invoice.findUnique({
       where: { id: params.id },
-      select: { id: true, status: true, statusPembayaran: true, totalTagihan: true },
+      select: { id: true, status: true, statusPembayaran: true, totalTagihan: true, fakturPajakNama: true },
     });
     if (!invoice) {
       return NextResponse.json({ error: "Invoice tidak ditemukan." }, { status: 404 });
     }
     if (invoice.status !== "PUBLISHED" || invoice.statusPembayaran === "PAID") {
       return NextResponse.json({ error: "Invoice harus berstatus Published sebelum pembayaran dikonfirmasi." }, { status: 409 });
+    }
+    if (!invoice.fakturPajakNama) {
+      return NextResponse.json({ error: "Vendor harus mengunggah faktur pajak sebelum pembayaran dikonfirmasi." }, { status: 409 });
     }
     if (body.nominalPembayaran !== invoice.totalTagihan) {
       return NextResponse.json({ error: "Nominal pembayaran harus sama dengan total tagihan invoice." }, { status: 400 });
@@ -105,7 +172,7 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
     });
     return NextResponse.json(updated);
   } catch (error) {
-    console.error("Invoice payment proof PATCH error:", error);
+    console.error("Invoice PATCH error:", error);
     return NextResponse.json({ error: "Internal Server Error" }, { status: 500 });
   }
 }

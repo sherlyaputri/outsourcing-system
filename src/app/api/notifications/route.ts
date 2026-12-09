@@ -36,7 +36,7 @@ export async function GET() {
       });
       counts["/dashboard/absensi"] = todayAttendance?.checkIn && todayAttendance.checkOut ? 0 : 1;
     } else if (session.user.role === "VENDOR" && session.user.vendorId) {
-      const [requests, incompleteEmployees, incompleteMitraProfiles, incompleteSkbn] = await Promise.all([
+      const [requests, incompleteEmployees, incompleteMitraProfiles, incompleteSkbn, invoicesNeedingTaxInvoice] = await Promise.all([
         prisma.oSRequest.count({
           where: {
             vendorId: session.user.vendorId,
@@ -58,11 +58,20 @@ export async function GET() {
             user: { is: { status: "ACTIVE" } },
           },
         }),
+        prisma.invoice.count({
+          where: {
+            vendorId: session.user.vendorId,
+            status: "PUBLISHED",
+            statusPembayaran: { not: "PAID" },
+            fakturPajakNama: null,
+          },
+        }),
       ]);
       // Count only requests that still need vendor action. Informational notices are displayed separately.
       counts["/dashboard/request-os"] = requests;
       counts["/dashboard/data-karyawan"] = incompleteEmployees;
       counts["/dashboard/mitra"] = incompleteMitraProfiles + incompleteSkbn;
+      counts["/dashboard/invoice"] = invoicesNeedingTaxInvoice;
     } else if (session.user.role === "VM") {
       const [accountRequests, pendingSkbnReviews, osRequests] = await Promise.all([
         prisma.accountRequest.count({ where: { status: "PENDING", type: "MITRA" } }),

@@ -3,6 +3,7 @@ import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { getPositionCode, parseVendorServicePricing } from "@/lib/vendor-service-pricing";
+import { getFakturPajakDeadline } from "@/lib/invoice";
 
 const DAY_RATE = 100_000;
 const parseMonth = (value: unknown) => {
@@ -23,7 +24,17 @@ export async function GET() {
       include: { vendor: { select: { id: true, name: true, paymentTermsDays: true } }, claims: { select: { id: true, bulan: true, jenisClaim: true, nominal: true, catatan: true, createdAt: true } } },
       orderBy: { createdAt: "desc" },
     });
-    return NextResponse.json(invoices.map((invoice) => ({ ...invoice, hasDokumen: Boolean(invoice.dokumenNama), hasBuktiTransfer: Boolean(invoice.buktiTransferNama), details: invoice.detailSnapshot ? JSON.parse(invoice.detailSnapshot) : null })));
+    return NextResponse.json(invoices.map((invoice) => {
+      const { fakturPajak, ...invoiceWithoutTaxDocument } = invoice;
+      return {
+        ...invoiceWithoutTaxDocument,
+        hasDokumen: Boolean(invoice.dokumenNama),
+        hasBuktiTransfer: Boolean(invoice.buktiTransferNama),
+        hasFakturPajak: Boolean(fakturPajak && invoice.fakturPajakNama),
+        fakturPajakDeadlineAt: getFakturPajakDeadline(invoice.publishedAt),
+        details: invoice.detailSnapshot ? JSON.parse(invoice.detailSnapshot) : null,
+      };
+    }));
   } catch (error) {
     console.error("Invoice GET error:", error);
     return NextResponse.json({ error: "Internal Server Error" }, { status: 500 });

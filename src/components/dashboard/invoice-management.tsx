@@ -13,7 +13,7 @@ type Hub = { nama: string; jumlahMitra: number; totalHariKerja: number; biayaVen
 type Invoice = {
   id: string; vendorId: string; nomorInvoice: string; bulan: string; totalAmount: number; biayaVendor: number; managementFeeRate: number; managementFee: number; totalKlaim: number; ppn: number; pph: number; totalTagihan: number;
   status: string; statusPembayaran: string; periodeMulai?: string | null; periodeAkhir?: string | null; tanggalJatuhTempo?: string | null; createdAt: string; publishedAt?: string | null; cancelledAt?: string | null; cancellationReason?: string | null; nominalPembayaran?: number | null; tanggalPembayaran?: string | null;
-  buktiTransferNama?: string | null; claims: Claim[]; vendor: Vendor; details?: { hubs: Hub[]; mitra: Worker[] } | null;
+  buktiTransferNama?: string | null; fakturPajakNama?: string | null; fakturPajakUploadedAt?: string | null; fakturPajakDeadlineAt?: string | null; claims: Claim[]; vendor: Vendor; details?: { hubs: Hub[]; mitra: Worker[] } | null;
 };
 
 async function request(url: string, method = "GET", body?: unknown) {
@@ -23,6 +23,17 @@ async function request(url: string, method = "GET", body?: unknown) {
   return data;
 }
 const dateLabel = (value?: string | null) => value ? new Date(value).toLocaleDateString("id-ID") : "-";
+const dateTimeLabel = (value?: string | null) => value
+  ? new Date(value).toLocaleString("id-ID", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Jakarta" })
+  : "-";
+function readDataUrl(file: File) {
+  return new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result));
+    reader.onerror = () => reject(new Error("File gagal dibaca."));
+    reader.readAsDataURL(file);
+  });
+}
 const claimTotal = (invoice: Invoice) => invoice.status === "DRAFT" ? invoice.claims.reduce((sum, claim) => sum + claim.nominal, 0) : invoice.totalKlaim;
 const invoiceFee = (invoice: Invoice) => {
   const workers = invoice.details?.mitra;
@@ -46,6 +57,7 @@ export function InvoiceManagementPage() {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [paymentId, setPaymentId] = useState<string | null>(null);
+  const [fakturPajakId, setFakturPajakId] = useState<string | null>(null);
   const [invoiceToPrint, setInvoiceToPrint] = useState<Invoice | null>(null);
 
   useEffect(() => {
@@ -117,10 +129,29 @@ export function InvoiceManagementPage() {
     try {
       if (!(file instanceof File) || !file.size) throw new Error("Pilih bukti transfer.");
       if (!["application/pdf", "image/jpeg", "image/png"].includes(file.type) || file.size > 5 * 1024 * 1024) throw new Error("Bukti harus PDF/JPG/PNG maksimal 5 MB.");
-      const proof = await new Promise<string>((resolve, reject) => { const reader = new FileReader(); reader.onload = () => resolve(String(reader.result)); reader.onerror = () => reject(new Error("File gagal dibaca.")); reader.readAsDataURL(file); });
+      const proof = await readDataUrl(file);
       await request(`/api/invoice/${invoice.id}`, "PATCH", { nominalPembayaran: Number(form.get("nominalPembayaran")), tanggalPembayaran: form.get("tanggalPembayaran"), catatanPembayaran: form.get("catatanPembayaran"), buktiTransfer: proof, buktiTransferNama: file.name });
       setPaymentId(null); await reload();
     } catch (err) { setError(err instanceof Error ? err.message : "Gagal mengonfirmasi pembayaran."); }
+    finally { setBusy(false); }
+  }
+  async function uploadFakturPajak(event: FormEvent<HTMLFormElement>, invoice: Invoice) {
+    event.preventDefault(); setError(""); setBusy(true);
+    const file = new FormData(event.currentTarget).get("fakturPajak");
+    try {
+      if (!(file instanceof File) || !file.size) throw new Error("Pilih file faktur pajak.");
+      if (!["application/pdf", "image/jpeg", "image/png"].includes(file.type) || file.size > 5 * 1024 * 1024) {
+        throw new Error("Faktur pajak harus PDF/JPG/PNG maksimal 5 MB.");
+      }
+      await request(`/api/invoice/${invoice.id}`, "PATCH", {
+        action: "UPLOAD_FAKTUR_PAJAK",
+        fakturPajak: await readDataUrl(file),
+        fakturPajakNama: file.name,
+      });
+      setFakturPajakId(null);
+      await reload();
+      window.dispatchEvent(new Event("dashboard:notifications-refresh"));
+    } catch (err) { setError(err instanceof Error ? err.message : "Gagal mengunggah faktur pajak."); }
     finally { setBusy(false); }
   }
   function downloadClaims(invoice: Invoice) {
@@ -140,9 +171,13 @@ export function InvoiceManagementPage() {
         <Button disabled={busy}>Generate Draft Invoice</Button>
       </form>}
       <div className="overflow-x-auto rounded-xl border bg-card">
-        <table className="w-full min-w-[1000px] text-left text-sm"><thead className="bg-muted/50"><tr>{["No. Transaksi", "Vendor", "Periode", "Hub", "Mitra", "Hari Hadir", "Biaya Vendor", "Klaim", "PPN", "PPh", "Total Tagihan", "Invoice", "Pembayaran", "Tanggal Bayar", "Aksi"].map(h => <th key={h} className="p-3 font-medium">{h}</th>)}</tr></thead>
-          <tbody>{invoices.map(invoice => <tr key={invoice.id} className="border-t"><td className="p-3 font-mono">{invoice.nomorInvoice}</td><td className="p-3">{invoice.vendor?.name}</td><td className="p-3">{dateLabel(invoice.periodeMulai)} – {dateLabel(invoice.periodeAkhir)}</td><td className="p-3">{invoice.details?.hubs.length ?? "-"}</td><td className="p-3">{invoice.details?.mitra.length ?? "-"}</td><td className="p-3">{invoice.details?.mitra.reduce((s, m) => s + m.hariHadir, 0) ?? "-"}</td><td className="p-3">{formatCurrency(invoice.biayaVendor)}</td><td className="p-3">{formatCurrency(claimTotal(invoice))}</td><td className="p-3">{formatCurrency(invoicePpn(invoice))}</td><td className="p-3">{formatCurrency(invoicePph(invoice))}</td><td className="p-3 font-semibold">{formatCurrency(invoiceTotal(invoice))}</td><td className="p-3">{invoice.status}</td><td className="p-3">{invoice.statusPembayaran === "PAID" ? "Paid" : invoice.status === "PUBLISHED" ? "Unpaid" : "-"}</td><td className="p-3">{dateLabel(invoice.tanggalPembayaran)}</td><td className="p-3"><div className="flex flex-wrap gap-2"><Button size="sm" variant="outline" onClick={() => setSelected(invoice)}>Detail</Button>{isFinance && invoice.status === "DRAFT" && <><Button size="sm" disabled={busy} onClick={() => void publish(invoice)}>Publish</Button><Button size="sm" variant="outline" disabled={busy} onClick={() => void deleteDraft(invoice)}>Hapus Draft</Button></>}{isFinance && invoice.status === "PUBLISHED" && invoice.statusPembayaran !== "PAID" && <><Button size="sm" onClick={() => setPaymentId(invoice.id)}>Konfirmasi Pembayaran</Button><Button size="sm" variant="outline" disabled={busy} onClick={() => void cancel(invoice)}>Batalkan</Button></>}{invoice.statusPembayaran === "PAID" && <a className="rounded border px-2 py-1 text-xs" href={`/api/invoice/${invoice.id}?type=transfer`} target="_blank">Bukti Transfer</a>}<Button size="sm" variant="outline" onClick={() => setInvoiceToPrint(invoice)}>Cetak</Button></div></td></tr>)}
-          {!invoices.length && <tr><td className="p-6 text-center text-muted-foreground" colSpan={15}>Belum ada invoice.</td></tr>}</tbody>
+        <table className="w-full min-w-[1000px] text-left text-sm"><thead className="bg-muted/50"><tr>{["No. Transaksi", "Vendor", "Periode", "Hub", "Mitra", "Hari Hadir", "Biaya Vendor", "Klaim", "PPN", "PPh", "Total Tagihan", "Invoice", "Pembayaran", "Tanggal Bayar", "Faktur Pajak", "Aksi"].map(h => <th key={h} className="p-3 font-medium">{h}</th>)}</tr></thead>
+          <tbody>{invoices.map(invoice => {
+            const isLateTaxInvoice = Boolean(invoice.fakturPajakUploadedAt && invoice.fakturPajakDeadlineAt && new Date(invoice.fakturPajakUploadedAt) > new Date(invoice.fakturPajakDeadlineAt));
+            const isOverdueTaxInvoice = Boolean(!invoice.fakturPajakNama && invoice.fakturPajakDeadlineAt && Date.now() > new Date(invoice.fakturPajakDeadlineAt).getTime());
+            return <tr key={invoice.id} className="border-t"><td className="p-3 font-mono">{invoice.nomorInvoice}</td><td className="p-3">{invoice.vendor?.name}</td><td className="p-3">{dateLabel(invoice.periodeMulai)} – {dateLabel(invoice.periodeAkhir)}</td><td className="p-3">{invoice.details?.hubs.length ?? "-"}</td><td className="p-3">{invoice.details?.mitra.length ?? "-"}</td><td className="p-3">{invoice.details?.mitra.reduce((s, m) => s + m.hariHadir, 0) ?? "-"}</td><td className="p-3">{formatCurrency(invoice.biayaVendor)}</td><td className="p-3">{formatCurrency(claimTotal(invoice))}</td><td className="p-3">{formatCurrency(invoicePpn(invoice))}</td><td className="p-3">{formatCurrency(invoicePph(invoice))}</td><td className="p-3 font-semibold">{formatCurrency(invoiceTotal(invoice))}</td><td className="p-3">{invoice.status}</td><td className="p-3">{invoice.statusPembayaran === "PAID" ? "Paid" : invoice.status === "PUBLISHED" ? "Unpaid" : "-"}</td><td className="p-3">{dateLabel(invoice.tanggalPembayaran)}</td><td className="p-3"><div className="min-w-52 space-y-1">{invoice.fakturPajakNama ? <><a className="text-primary underline" href={`/api/invoice/${invoice.id}?type=faktur-pajak`} target="_blank" rel="noreferrer">{invoice.fakturPajakNama}</a><p className={`text-xs ${isLateTaxInvoice ? "text-destructive" : "text-muted-foreground"}`}>Diunggah {dateTimeLabel(invoice.fakturPajakUploadedAt)}{isLateTaxInvoice ? " · Terlambat" : " · Tepat waktu"}</p></> : <><p className="text-xs">{isOverdueTaxInvoice ? "Terlambat — belum diunggah" : invoice.fakturPajakDeadlineAt ? "Belum diunggah" : "Tersedia setelah invoice dipublikasikan"}</p>{invoice.fakturPajakDeadlineAt && <p className="text-xs text-muted-foreground">Batas: {dateTimeLabel(invoice.fakturPajakDeadlineAt)}</p>}</>}</div></td><td className="p-3"><div className="flex flex-wrap gap-2"><Button size="sm" variant="outline" onClick={() => setSelected(invoice)}>Detail</Button>{session?.user.role === "VENDOR" && invoice.status === "PUBLISHED" && invoice.statusPembayaran !== "PAID" && <Button size="sm" variant="outline" disabled={busy} onClick={() => setFakturPajakId(invoice.id)}>{invoice.fakturPajakNama ? "Ganti Faktur" : "Unggah Faktur"}</Button>}{isFinance && invoice.status === "DRAFT" && <><Button size="sm" disabled={busy} onClick={() => void publish(invoice)}>Publish</Button><Button size="sm" variant="outline" disabled={busy} onClick={() => void deleteDraft(invoice)}>Hapus Draft</Button></>}{isFinance && invoice.status === "PUBLISHED" && invoice.statusPembayaran !== "PAID" && <><Button size="sm" disabled={busy || !invoice.fakturPajakNama} title={invoice.fakturPajakNama ? undefined : "Menunggu vendor mengunggah faktur pajak."} onClick={() => setPaymentId(invoice.id)}>{invoice.fakturPajakNama ? "Konfirmasi Pembayaran" : "Menunggu Faktur Pajak"}</Button><Button size="sm" variant="outline" disabled={busy} onClick={() => void cancel(invoice)}>Batalkan</Button></>}{invoice.statusPembayaran === "PAID" && <a className="rounded border px-2 py-1 text-xs" href={`/api/invoice/${invoice.id}?type=transfer`} target="_blank">Bukti Transfer</a>}<Button size="sm" variant="outline" onClick={() => setInvoiceToPrint(invoice)}>Cetak</Button></div></td></tr>;
+          })}
+          {!invoices.length && <tr><td className="p-6 text-center text-muted-foreground" colSpan={16}>Belum ada invoice.</td></tr>}</tbody>
         </table>
       </div>
       {selected && <div className="fixed inset-0 z-50 overflow-y-auto bg-black/40 p-4" role="dialog" aria-modal="true"><div className="mx-auto my-8 max-w-5xl space-y-4 rounded-xl bg-background p-5 shadow-xl"><div className="flex justify-between"><h2 className="text-xl font-bold">Detail Invoice {selected.nomorInvoice}</h2><button onClick={() => setSelected(null)} aria-label="Tutup">✕</button></div><p>{selected.vendor?.name} · {dateLabel(selected.periodeMulai)} – {dateLabel(selected.periodeAkhir)} · {selected.status}</p>
@@ -169,6 +204,7 @@ export function InvoiceManagementPage() {
         {selected.status === "DRAFT" && <p className="text-xs text-muted-foreground">Draft: biaya dihitung dari jumlah absensi HADIR × Rp100.000. Management fee mengikuti pengaturan vendor; PPN dan PPh dihitung dari management fee. Total klaim dikurangkan penuh.</p>}
       </div></div>}
       {paymentId && (() => { const invoice = invoices.find(i => i.id === paymentId); return invoice ? <div className="fixed inset-0 z-50 grid place-items-center bg-black/40 p-4"><form onSubmit={e => void pay(e, invoice)} className="w-full max-w-md space-y-3 rounded-xl bg-background p-5"><h2 className="text-lg font-bold">Konfirmasi Pembayaran</h2><p>Total invoice: {formatCurrency(invoice.totalTagihan)}</p><label className="block text-sm">Nominal pembayaran<input required type="number" name="nominalPembayaran" defaultValue={invoice.totalTagihan} className="mt-1 w-full rounded border bg-background p-2" /></label><label className="block text-sm">Tanggal pembayaran<input required type="date" name="tanggalPembayaran" className="mt-1 w-full rounded border bg-background p-2" /></label><label className="block text-sm">Bukti transfer<input required type="file" name="proof" accept=".pdf,.jpg,.jpeg,.png" className="mt-1 w-full" /></label><label className="block text-sm">Keterangan (opsional)<input name="catatanPembayaran" className="mt-1 w-full rounded border bg-background p-2" /></label><div className="flex justify-end gap-2"><Button type="button" variant="outline" onClick={() => setPaymentId(null)}>Batal</Button><Button disabled={busy}>Konfirmasi Paid</Button></div></form></div> : null; })()}
+      {fakturPajakId && (() => { const invoice = invoices.find(i => i.id === fakturPajakId); return invoice ? <div className="fixed inset-0 z-50 grid place-items-center bg-black/40 p-4"><form onSubmit={e => void uploadFakturPajak(e, invoice)} className="w-full max-w-md space-y-3 rounded-xl bg-background p-5"><h2 className="text-lg font-bold">Unggah Faktur Pajak</h2><p>Invoice {invoice.nomorInvoice}</p><p className="text-sm text-muted-foreground">Batas unggah: {dateTimeLabel(invoice.fakturPajakDeadlineAt)} (36 jam setelah dipublikasikan).</p>{invoice.fakturPajakDeadlineAt && Date.now() > new Date(invoice.fakturPajakDeadlineAt).getTime() && <p className="text-sm text-destructive">Deadline terlewati. Unggahan tetap diterima dan ditandai terlambat.</p>}<label className="block text-sm">File faktur pajak<input required type="file" name="fakturPajak" accept=".pdf,.jpg,.jpeg,.png" className="mt-1 w-full" /></label><p className="text-xs text-muted-foreground">Format PDF/JPG/PNG, maksimal 5 MB.</p><div className="flex justify-end gap-2"><Button type="button" variant="outline" disabled={busy} onClick={() => setFakturPajakId(null)}>Batal</Button><Button disabled={busy}>{busy ? "Mengunggah..." : "Unggah"}</Button></div></form></div> : null; })()}
       {invoiceToPrint && <article id="invoice-print-root" aria-hidden="true">
         <h1 className="print-title">INVOICE LAYANAN OUTSOURCING</h1>
         <section className="print-meta">

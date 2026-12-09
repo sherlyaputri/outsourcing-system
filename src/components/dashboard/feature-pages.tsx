@@ -288,6 +288,7 @@ interface OSRequest {
   type: string;
   status: string;
   jumlah: number;
+  tanggalMulaiKerja?: string | null;
   idPergantian?: string | null;
   idMitraOs?: string | null;
   mitraTargets?: string[] | null;
@@ -3717,6 +3718,7 @@ export function OSRequestPage() {
       await sendJson("/api/os-request", "POST", {
         type: form.get("type"),
         jumlah: requestQuantity,
+        tanggalMulaiKerja: form.get("tanggalMulaiKerja"),
         mitraOsIds: needsMitraId ? selectedMitraIds : [],
         alasan: form.get("alasan"),
         posisi: requestPosition,
@@ -3791,6 +3793,7 @@ export function OSRequestPage() {
   );
   const tableHeaders = [
     "Tanggal",
+    "Tanggal Mulai Kerja",
     "Jenis",
     "Jumlah",
     "ID Mitra OS",
@@ -3816,6 +3819,7 @@ export function OSRequestPage() {
         return (
           <TableRow key={item.id}>
             <TableCell>{item.createdAt ? new Date(item.createdAt).toLocaleDateString("id-ID") : "-"}</TableCell>
+            <TableCell>{item.tanggalMulaiKerja ? new Date(item.tanggalMulaiKerja).toLocaleDateString("id-ID", { timeZone: "UTC" }) : "-"}</TableCell>
             <TableCell>{item.type}</TableCell>
             <TableCell>{item.jumlah}</TableCell>
             <TableCell>
@@ -3945,7 +3949,16 @@ export function OSRequestPage() {
                     required
                   />
                 </label>
-                {needsMitraId ? (
+                <label className="space-y-1 text-sm">
+                  Tanggal Mulai Kerja<RequiredMark />
+                  <input
+                    className={fieldClass}
+                    type="date"
+                    name="tanggalMulaiKerja"
+                    required
+                  />
+                </label>
+                {needsMitraId && (
                   <div className="space-y-4 md:col-span-2">
                     <label className="block max-w-md space-y-1 text-sm">
                       Kode Kantor<RequiredMark />
@@ -4015,8 +4028,6 @@ export function OSRequestPage() {
                       );
                     })}
                   </div>
-                ) : (
-                  <div aria-hidden="true" className="min-h-[65px]" />
                 )}
                 {!needsMitraId && (
                   <>

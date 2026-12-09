@@ -7,7 +7,17 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/com
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
-import { LogIn, Eye, EyeOff } from "lucide-react";
+import { LogIn, Eye, EyeOff, Copy, Check } from "lucide-react";
+
+const demoAccounts = [
+  { role: "VM", email: "vm@wahana.com" },
+  { role: "Finance", email: "fin@wahana.com" },
+  { role: "SM", email: "sm@wahana.com" },
+  { role: "GM", email: "gm@wahana.com" },
+  { role: "COO", email: "coo@wahana.com" },
+  { role: "Vendor", email: "vendor1@majubersama.co.id" },
+  { role: "Mitra", email: "mitra1@wahana.com" },
+];
 
 export default function LoginPage() {
   const router = useRouter();
@@ -16,6 +26,19 @@ export default function LoginPage() {
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
+  const [copiedDemoEmail, setCopiedDemoEmail] = useState<string | null>(null);
+  const [demoCopyError, setDemoCopyError] = useState("");
+
+  async function copyDemoEmail(value: string) {
+    try {
+      await navigator.clipboard.writeText(value);
+      setCopiedDemoEmail(value);
+      setDemoCopyError("");
+      window.setTimeout(() => setCopiedDemoEmail((current) => current === value ? null : current), 1500);
+    } catch {
+      setDemoCopyError("Email tidak dapat disalin. Silakan salin email secara manual.");
+    }
+  }
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -109,15 +132,26 @@ export default function LoginPage() {
 
           <div className="mt-6 p-4 bg-muted rounded-lg">
             <p className="text-xs font-medium text-muted-foreground mb-2">Akun Demo:</p>
-            <div className="grid grid-cols-2 gap-1 text-xs text-muted-foreground">
-              <span>VM:</span><span>vm@wahana.com</span>
-              <span>Finance:</span><span>fin@wahana.com</span>
-              <span>SM:</span><span>sm@wahana.com</span>
-              <span>GM:</span><span>gm@wahana.com</span>
-              <span>COO:</span><span>coo@wahana.com</span>
-              <span>Vendor:</span><span>vendor1@majubersama.co.id</span>
-              <span>Mitra:</span><span>mitra1@wahana.com</span>
+            <div className="grid grid-cols-[3.5rem_minmax(0,1fr)_auto] items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
+              {demoAccounts.map((account) => (
+                <React.Fragment key={account.email}>
+                  <span>{account.role}:</span>
+                  <span className="min-w-0 break-all">{account.email}</span>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    className="h-7 gap-1 px-2 text-[11px]"
+                    aria-label={`Salin email ${account.email}`}
+                    onClick={() => void copyDemoEmail(account.email)}
+                  >
+                    {copiedDemoEmail === account.email ? <Check className="h-3 w-3" /> : <Copy className="h-3 w-3" />}
+                    {copiedDemoEmail === account.email ? "Tersalin" : "Salin"}
+                  </Button>
+                </React.Fragment>
+              ))}
             </div>
+            {demoCopyError && <p role="alert" className="mt-2 text-xs text-destructive">{demoCopyError}</p>}
             <p className="text-xs text-muted-foreground mt-1">Password: password123</p>
           </div>
         </CardContent>
