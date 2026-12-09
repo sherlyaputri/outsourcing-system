@@ -62,8 +62,10 @@ model Vendor {
   employees     VendorEmployee[]
   claims        Claim[]
   invoices      Invoice[]
-  attendanceAppeals AttendanceAppeal[]
-  osRequests    OSRequest[]      @relation("OSRequestVendor")
+  attendanceAppeals    AttendanceAppeal[]
+  osRequests           OSRequest[]        @relation("OSRequestVendor")
+  osRequestAssignments OSRequestVendor[]
+  candidates           Candidate[]
 
   @@map("vendor")
 }
@@ -198,10 +200,28 @@ model OSRequest {
   createdAt         DateTime  @default(now())
   updatedAt         DateTime  @updatedAt
 
-  approvals  Approval[]
-  candidates Candidate[]
+  approvals         Approval[]
+  candidates        Candidate[]
+  vendorAssignments OSRequestVendor[]
 
   @@map("osrequest")
+}
+
+model OSRequestVendor {
+  id          String    @id @default(cuid())
+  osRequestId String
+  osRequest   OSRequest @relation(fields: [osRequestId], references: [id], onDelete: Cascade)
+  vendorId    String
+  vendor      Vendor    @relation(fields: [vendorId], references: [id], onDelete: Cascade)
+  status      String    @default("OPEN") // OPEN, SUBMITTED, CLOSED
+  notifiedAt  DateTime  @default(now())
+  submittedAt DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@unique([osRequestId, vendorId])
+  @@index([vendorId, status])
+  @@map("osrequestvendor")
 }
 
 model Approval {
@@ -224,7 +244,7 @@ model Approval {
 model Candidate {
   id                        String          @id @default(cuid())
   osRequestId               String
-  osRequest                 OSRequest       @relation(fields: [osRequestId], references: [id], map: "Candidate_osRequestId_fkey")
+  osRequest                 OSRequest       @relation(fields: [osRequestId], references: [id])
   name                      String
   nik                       String?
   fotoKtp                   String?         @db.LongText

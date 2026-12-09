@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
-import { getPositionCode, parseVendorPositionCodes } from "@/lib/vendor-service-pricing";
+import { broadcastOSRequestToEligibleVendors } from "@/lib/os-request-broadcast";
 
 export async function PATCH(req: NextRequest, { params }: { params: { id: string } }) {
   try {
@@ -12,7 +12,7 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
     }
 
     const body = await req.json();
-    const { action, vendorId } = body;
+    const { action } = body;
 
     const osRequest = await prisma.oSRequest.findUnique({
       where: { id: params.id },
@@ -23,31 +23,27 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
       return NextResponse.json({ error: "Request tidak ditemukan" }, { status: 404 });
     }
 
-    // VM selects vendor
-    if (action === "SELECT_VENDOR" && session.user.role === "VM" && osRequest.type === "PENAMBAHAN") {
-      if (osRequest.status !== "APPROVED_COO" || !vendorId) {
-        return NextResponse.json({ error: "Request belum siap dipilihkan vendor" }, { status: 400 });
+    // Fallback for VM to broadcast if no eligible vendor existed when COO approved
+    if (action === "BROADCAST_VENDORS" && session.user.role === "VM" && osRequest.type === "PENAMBAHAN") {
+      if (osRequest.status !== "APPROVED_COO") {
+        return NextResponse.json({ error: "Request ini sudah dikirim ke vendor atau belum disetujui COO." }, { status: 400 });
       }
 
-      const vendor = await prisma.vendor.findFirst({
-        where: { id: vendorId, status: "ACTIVE" },
-        select: { id: true, availablePositionCodes: true },
-      });
-
-      if (!vendor) {
-        return NextResponse.json({ error: "Vendor tidak ditemukan atau tidak aktif" }, { status: 400 });
-      }
-      if (!parseVendorPositionCodes(vendor.availablePositionCodes).includes(getPositionCode(osRequest.posisi))) {
-        return NextResponse.json({ error: "Vendor belum diizinkan menyediakan jabatan pada request ini. Atur jabatan vendor terlebih dahulu." }, { status: 409 });
+      const broadcastResult = await prisma.$transaction((tx) =>
+        broadcastOSRequestToEligibleVendors(tx, params.id),
+      );
+      if (broadcastResult.vendorCount === 0) {
+        return NextResponse.json({
+          error: "Belum ada vendor aktif yang menyediakan jabatan pada request ini. Atur jabatan vendor di menu Data Vendor terlebih dahulu.",
+        }, { status: 409 });
       }
 
-      const updated = await prisma.oSRequest.update({
+      const updated = await prisma.oSRequest.findUnique({
         where: { id: params.id },
-        data: {
-          vendorId,
-          status: "VENDOR_SELECTED",
-          vendorNotifiedAt: new Date(),
-          vendorSubmittedAt: null,
+        include: {
+          vendorAssignments: {
+            include: { vendor: { select: { id: true, name: true } } },
+          },
         },
       });
       return NextResponse.json(updated);

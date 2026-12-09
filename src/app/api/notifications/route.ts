@@ -39,8 +39,36 @@ export async function GET() {
       const [requests, incompleteEmployees, incompleteMitraProfiles, incompleteSkbn, invoicesNeedingTaxInvoice] = await Promise.all([
         prisma.oSRequest.count({
           where: {
-            vendorId: session.user.vendorId,
-            status: { in: ["VENDOR_SELECTED", "WAITING_VENDOR_REQUEST"] },
+            OR: [
+              {
+                vendorId: session.user.vendorId,
+                status: "VENDOR_SELECTED",
+              },
+              {
+                type: "PENAMBAHAN",
+                status: { in: ["VENDOR_SELECTED", "WAITING_SELECTION"] },
+                vendorAssignments: {
+                  some: {
+                    vendorId: session.user.vendorId,
+                    status: "OPEN",
+                  },
+                },
+              },
+              {
+                status: { in: ["WAITING_VENDOR_REQUEST", "WAITING_ACTIVATION"] },
+                candidates: {
+                  some: {
+                    status: "TERPILIH",
+                    accountRequest: {
+                      is: {
+                        vendorId: session.user.vendorId,
+                        status: "WAITING_SELECTION",
+                      },
+                    },
+                  },
+                },
+              },
+            ],
           },
         }),
         prisma.vendorEmployee.count({

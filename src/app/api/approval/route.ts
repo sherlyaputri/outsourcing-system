@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { broadcastOSRequestToEligibleVendors } from "@/lib/os-request-broadcast";
 
 export async function GET(req: NextRequest) {
   try {
@@ -91,11 +92,14 @@ export async function POST(req: NextRequest) {
       }
     }
 
-    // If COO approves, mark request as APPROVED_COO (ready for VM to pick vendor)
+    // If COO approves, automatically broadcast request to all active eligible vendors
     if (session.user.role === "COO" && status === "APPROVED") {
-      await prisma.oSRequest.update({
-        where: { id: approval.osRequestId },
-        data: { status: "APPROVED_COO" },
+      await prisma.$transaction(async (tx) => {
+        await tx.oSRequest.update({
+          where: { id: approval.osRequestId },
+          data: { status: "APPROVED_COO" },
+        });
+        await broadcastOSRequestToEligibleVendors(tx, approval.osRequestId);
       });
     }
 

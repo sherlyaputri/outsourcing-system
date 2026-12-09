@@ -91,6 +91,8 @@ interface Mitra {
 
 interface OSCandidate {
   id: string;
+  vendorId?: string | null;
+  vendor?: { id: string; name: string } | null;
   name: string;
   email?: string | null;
   phone?: string | null;
@@ -118,7 +120,7 @@ interface OSCandidate {
   status: string;
   replacementMitraProfileId?: string | null;
   alasanKeputusan?: string | null;
-  accountRequest?: { status: string } | null;
+  accountRequest?: { status: string; vendorId?: string | null } | null;
 }
 
 function getMissingCandidateFields(candidate: OSCandidate, position?: string | null): string[] {
@@ -283,6 +285,15 @@ interface OSRequestApproval {
   approver?: { name: string; role: string };
 }
 
+interface OSRequestVendorAssignment {
+  id: string;
+  vendorId: string;
+  status: string;
+  notifiedAt?: string;
+  submittedAt?: string | null;
+  vendor?: { id: string; name: string };
+}
+
 interface OSRequest {
   id: string;
   type: string;
@@ -304,6 +315,8 @@ interface OSRequest {
   updatedAt?: string;
   requester?: { name: string; role: string };
   vendor?: { name: string } | null;
+  vendorAssignments?: OSRequestVendorAssignment[];
+  myVendorAssignment?: { id: string; status: string; notifiedAt?: string; submittedAt?: string | null } | null;
   approvals?: OSRequestApproval[];
   candidates?: OSCandidate[];
 }
@@ -2946,7 +2959,10 @@ function VendorCandidateForm({
     }
   }
 
-  if (request.status !== "VENDOR_SELECTED") return null;
+  const canSubmitCandidates = request.myVendorAssignment
+    ? request.myVendorAssignment.status === "OPEN" && ["VENDOR_SELECTED", "WAITING_SELECTION"].includes(request.status)
+    : request.status === "VENDOR_SELECTED";
+  if (!canSubmitCandidates) return null;
 
   return (
     <Dialog open onOpenChange={(open) => { if (!open && !saving) onClose(); }}>
@@ -3579,23 +3595,16 @@ export function OSRequestPage() {
 
   const needsMitraId = requestType === "PERGANTIAN" || requestType === "PENGURANGAN";
 
-  async function assignVendor(requestId: string) {
-    const vendorId = selectedVendors[requestId];
-    if (!vendorId) {
-      setError("Pilih vendor untuk request OS terlebih dahulu.");
-      return;
-    }
-
+  async function broadcastVendors(requestId: string) {
     setError(null);
     setAssigningId(requestId);
     try {
       await sendJson(`/api/os-request/${requestId}`, "PATCH", {
-        action: "SELECT_VENDOR",
-        vendorId,
+        action: "BROADCAST_VENDORS",
       });
       requests.reload();
     } catch (assignError) {
-      setError(assignError instanceof Error ? assignError.message : "Gagal memilih vendor.");
+      setError(assignError instanceof Error ? assignError.message : "Gagal mengirim request ke vendor.");
     } finally {
       setAssigningId(null);
     }
@@ -3816,6 +3825,23 @@ export function OSRequestPage() {
         const durationEnded = item.vendorSubmittedAt ? new Date(item.vendorSubmittedAt).getTime() : Date.now();
         const elapsedMinutes = durationStarted ? Math.max(0, Math.floor((durationEnded - durationStarted) / 60_000)) : null;
         const durationLabel = elapsedMinutes === null ? "-" : `${Math.floor(elapsedMinutes / 60)} jam ${elapsedMinutes % 60} menit${item.vendorSubmittedAt ? "" : " · Menunggu submit"}`;
+        const vendorAssignments = item.vendorAssignments || [];
+        const submittedVendorCount = vendorAssignments.filter((assignment) => assignment.status === "SUBMITTED").length;
+        const vendorSummaryLabel = item.vendor?.name
+          || (vendorAssignments.length > 0
+            ? session?.user.role === "VENDOR"
+              ? "Terkirim otomatis"
+              : `${vendorAssignments.length} Vendor (${submittedVendorCount} kirim kandidat)`
+            : "-");
+        const canVendorFillData = item.myVendorAssignment
+          ? item.myVendorAssignment.status === "OPEN" && ["VENDOR_SELECTED", "WAITING_SELECTION"].includes(item.status)
+          : item.status === "VENDOR_SELECTED";
+        const vendorCandidates = item.candidates || [];
+        const hasRequestableSelected = ["WAITING_VENDOR_REQUEST", "WAITING_ACTIVATION"].includes(item.status)
+          && vendorCandidates.some((candidate) => candidate.status === "TERPILIH" && candidate.accountRequest?.status === "WAITING_SELECTION");
+        const hasPendingActivation = vendorCandidates.some(
+          (candidate) => candidate.status === "TERPILIH" && candidate.accountRequest?.status === "PENDING",
+        );
         return (
           <TableRow key={item.id}>
             <TableCell>{item.createdAt ? new Date(item.createdAt).toLocaleDateString("id-ID") : "-"}</TableCell>
@@ -3831,21 +3857,23 @@ export function OSRequestPage() {
             <TableCell>{item.requester?.name || "-"}</TableCell>
             <TableCell>
               {session?.user.role === "VM" && item.status === "APPROVED_COO" ? (
-                <div className="flex min-w-48 gap-2">
-                  <select
-                    className={fieldClass}
-                    value={selectedVendors[item.id] || ""}
-                    onChange={(event) => setSelectedVendors({ ...selectedVendors, [item.id]: event.target.value })}
+                <div className="flex flex-col gap-1">
+                  <Button
+                    size="sm"
+                    disabled={assigningId === item.id || vendors.loading || eligibleVendors.length === 0}
+                    onClick={() => broadcastVendors(item.id)}
                   >
-                    <option value="">Pilih vendor</option>
-                    {eligibleVendors.map((vendor) => <option key={vendor.id} value={vendor.id}>{vendor.name}</option>)}
-                    {!eligibleVendors.length && <option disabled value="">Atur jabatan vendor di Data Vendor</option>}
-                  </select>
-                  <Button disabled={assigningId === item.id || vendors.loading} onClick={() => assignVendor(item.id)}>
-                    {assigningId === item.id ? "Menyimpan..." : "Pilih"}
+                    {assigningId === item.id
+                      ? "Mengirim..."
+                      : eligibleVendors.length > 0
+                        ? `Kirim ke ${eligibleVendors.length} Vendor`
+                        : "Belum ada vendor sesuai jabatan"}
                   </Button>
+                  {!eligibleVendors.length && (
+                    <span className="text-[11px] text-muted-foreground">Atur jabatan vendor di Data Vendor</span>
+                  )}
                 </div>
-              ) : item.vendor?.name || "-"}
+              ) : vendorSummaryLabel}
             </TableCell>
             {(["VM", "SM"].includes(session?.user.role || "")) && <TableCell className="whitespace-nowrap">{durationLabel}</TableCell>}
             <TableCell><StatusBadge status={getOSRequestStatus(item.status)} /></TableCell>
@@ -3862,7 +3890,7 @@ export function OSRequestPage() {
             </TableCell>
             {session?.user.role === "VENDOR" && (
               <TableCell>
-                {item.status === "VENDOR_SELECTED" ? (
+                {canVendorFillData ? (
                   <Button
                     variant={activeCandidateRequestId === item.id ? "outline" : "default"}
                     size="sm"
@@ -3870,22 +3898,22 @@ export function OSRequestPage() {
                   >
                     {activeCandidateRequestId === item.id ? "Tutup" : "Isi data"}
                   </Button>
+                ) : hasRequestableSelected ? (
+                  <Button
+                    size="sm"
+                    disabled={candidateActionId === item.id}
+                    onClick={() => requestCandidateAccounts(item.id)}
+                  >
+                    {candidateActionId === item.id ? "Mengirim..." : "Request akun"}
+                  </Button>
+                ) : hasPendingActivation || item.status === "WAITING_ACTIVATION" ? (
+                  <Button size="sm" variant="outline" disabled>Menunggu Aktivasi Akun</Button>
+                ) : item.myVendorAssignment?.status === "CLOSED" && vendorCandidates.length === 0 ? (
+                  <Button size="sm" variant="outline" disabled>Kuota Terpenuhi</Button>
                 ) : item.status === "NOT_SELECTED" ? (
                   <StatusBadge status="OS_NOT_SELECTED" />
-                ) : item.status === "WAITING_SELECTION" || item.status === "IN_PROGRESS" ? (
-                  <Button size="sm" variant="outline" disabled>Request akun</Button>
-                ) : item.status === "WAITING_VENDOR_REQUEST" ? (
-                  (() => {
-                    const candidates = item.candidates || [];
-                    const hasUndecided = candidates.some((candidate) => candidate.status === "KANDIDAT");
-                    const selected = candidates.filter((candidate) => candidate.status === "TERPILIH");
-                    if (selected.length > 0 && !hasUndecided) {
-                      return <Button size="sm" disabled={candidateActionId === item.id} onClick={() => requestCandidateAccounts(item.id)}>{candidateActionId === item.id ? "Mengirim..." : "Request akun"}</Button>;
-                    }
-                    return <Button size="sm" variant="outline" disabled>Menunggu Hasil Seleksi</Button>;
-                  })()
-                ) : item.status === "WAITING_ACTIVATION" ? (
-                  <Button size="sm" variant="outline" disabled>Menunggu Aktivasi Akun</Button>
+                ) : item.status === "WAITING_SELECTION" || item.status === "IN_PROGRESS" || item.status === "WAITING_VENDOR_REQUEST" ? (
+                  <Button size="sm" variant="outline" disabled>Menunggu Hasil Seleksi</Button>
                 ) : item.status === "COMPLETED" ? (
                   <StatusBadge status="COMPLETED" />
                 ) : "-"}
@@ -4174,7 +4202,7 @@ export function OSRequestPage() {
               : "Detail Request OS"} — {activeReviewRequest?.posisi || getStatusLabel(activeReviewRequest?.type || "") || "Permintaan"}
           </DialogTitle>
           <p className="text-sm text-muted-foreground">
-            {activeReviewRequest ? `${getStatusLabel(activeReviewRequest.type)} · ${activeReviewRequest.jumlah} orang · ${activeReviewRequest.vendor?.name || "Vendor belum dipilih"}` : ""}
+            {activeReviewRequest ? `${getStatusLabel(activeReviewRequest.type)} · ${activeReviewRequest.jumlah} orang · ${activeReviewRequest.vendor?.name || (activeReviewRequest.vendorAssignments?.length ? `${activeReviewRequest.vendorAssignments.length} vendor menerima request` : "Belum dikirim ke vendor")}` : ""}
           </p>
         </DialogHeader>
         <DialogContent className="space-y-5">
@@ -4215,9 +4243,42 @@ export function OSRequestPage() {
                 </div>
                 <div className="sm:col-span-2">
                   <p className="text-xs text-muted-foreground">Vendor</p>
-                  <p className="font-medium">{activeReviewRequest.vendor?.name || "Belum dipilih"}</p>
+                  <p className="font-medium">
+                    {activeReviewRequest.vendor?.name
+                      || (activeReviewRequest.vendorAssignments?.length
+                        ? `${activeReviewRequest.vendorAssignments.length} Vendor terdaftar (${activeReviewRequest.vendorAssignments.filter((assignment) => assignment.status === "SUBMITTED").length} sudah kirim kandidat)`
+                        : "Belum dikirim ke vendor")}
+                  </p>
                 </div>
               </div>
+              {session?.user.role !== "VENDOR" && activeReviewRequest.vendorAssignments && activeReviewRequest.vendorAssignments.length > 0 && (
+                <div className="border-t pt-3">
+                  <p className="mb-1.5 text-xs text-muted-foreground">Vendor Penerima Request (Otomatis)</p>
+                  <div className="flex flex-wrap gap-2">
+                    {activeReviewRequest.vendorAssignments.map((assignment) => (
+                      <span
+                        key={assignment.id}
+                        className="inline-flex items-center gap-1.5 rounded-md border bg-background px-2.5 py-1 text-xs font-medium"
+                      >
+                        <span>{assignment.vendor?.name || "Vendor"}</span>
+                        <span className={`rounded px-1.5 py-0.5 text-[10px] ${
+                          assignment.status === "SUBMITTED"
+                            ? "bg-emerald-100 text-emerald-700"
+                            : assignment.status === "CLOSED"
+                              ? "bg-muted text-muted-foreground"
+                              : "bg-amber-100 text-amber-700"
+                        }`}>
+                          {assignment.status === "SUBMITTED"
+                            ? "Sudah kirim"
+                            : assignment.status === "CLOSED"
+                              ? "Ditutup"
+                              : "Menunggu kandidat"}
+                        </span>
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              )}
               {activeReviewTargets.length > 0 && (
                 <div className="border-t pt-3">
                   <p className="mb-1.5 text-xs text-muted-foreground">
@@ -4301,7 +4362,14 @@ export function OSRequestPage() {
                     <div key={candidate.id} className="rounded-lg border p-4">
                       <div className="flex flex-wrap items-start justify-between gap-3">
                         <div className="space-y-1">
-                          <p className="font-medium">{candidate.name}</p>
+                          <div className="flex flex-wrap items-center gap-2">
+                            <p className="font-medium">{candidate.name}</p>
+                            {candidate.vendor?.name && (
+                              <span className="rounded-full bg-primary/10 px-2 py-0.5 text-[11px] font-medium text-primary">
+                                {candidate.vendor.name}
+                              </span>
+                            )}
+                          </div>
                           <p className="text-sm text-muted-foreground">{candidate.email || "-"} · {candidate.phone || "-"}</p>
                           <p className="text-sm">NIK: {candidate.nik || "-"}</p>
                           <p className="text-sm">SIM: {candidate.jenisSim || "-"} · {candidate.noSim || "-"}</p>
@@ -4378,7 +4446,14 @@ export function OSRequestPage() {
                   {activeReviewRequest.candidates.map((candidate) => (
                     <div key={candidate.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border px-4 py-3 text-sm">
                       <div>
-                        <p className="font-medium">{candidate.name}</p>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <p className="font-medium">{candidate.name}</p>
+                          {session?.user.role === "VM" && candidate.vendor?.name && (
+                            <span className="rounded-full bg-primary/10 px-2 py-0.5 text-[11px] font-medium text-primary">
+                              {candidate.vendor.name}
+                            </span>
+                          )}
+                        </div>
                         <p className="text-xs text-muted-foreground">{candidate.email || "-"}</p>
                         <div className="mt-2"><CandidateDocumentPreviews candidateId={candidate.id} position={activeReviewRequest?.posisi} /></div>
                       </div>

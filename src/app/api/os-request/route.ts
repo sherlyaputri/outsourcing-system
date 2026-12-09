@@ -22,7 +22,12 @@ export async function GET(req: NextRequest) {
       if (!session.user.vendorId) {
         return NextResponse.json({ error: "Akun vendor tidak memiliki vendor terkait" }, { status: 403 });
       }
-      where = { vendorId: session.user.vendorId };
+      where = {
+        OR: [
+          { vendorId: session.user.vendorId },
+          { vendorAssignments: { some: { vendorId: session.user.vendorId } } },
+        ],
+      };
     } else if (session.user.role === "VM") {
       where = { status: { not: "REJECTED" } };
     } else {
@@ -32,6 +37,8 @@ export async function GET(req: NextRequest) {
     const candidateSelect: Prisma.CandidateSelect = session.user.role === "SM"
       ? {
           id: true,
+          vendorId: true,
+          vendor: { select: { id: true, name: true } },
           name: true,
           email: true,
           phone: true,
@@ -51,15 +58,17 @@ export async function GET(req: NextRequest) {
           domisiliProvinsi: true,
           status: true,
           alasanKeputusan: true,
-          accountRequest: { select: { status: true } },
+          accountRequest: { select: { status: true, vendorId: true } },
         }
       : {
           id: true,
+          vendorId: true,
+          vendor: { select: { id: true, name: true } },
           name: true,
           email: true,
           status: true,
           replacementMitraProfileId: true,
-          accountRequest: { select: { status: true } },
+          accountRequest: { select: { status: true, vendorId: true } },
         };
 
     const requests = await prisma.oSRequest.findMany({
@@ -67,6 +76,13 @@ export async function GET(req: NextRequest) {
       include: {
         requester: { select: { name: true, role: true } },
         vendor: { select: { name: true } },
+        vendorAssignments: {
+          ...(session.user.role === "VENDOR" && session.user.vendorId
+            ? { where: { vendorId: session.user.vendorId } }
+            : {}),
+          include: { vendor: { select: { id: true, name: true } } },
+          orderBy: { notifiedAt: "asc" },
+        },
         approvals: {
           include: { approver: { select: { name: true, role: true } } },
           orderBy: { createdAt: "asc" },
@@ -80,8 +96,20 @@ export async function GET(req: NextRequest) {
 
     const response = requests.map((request) => {
       if (session.user.role === "VENDOR") {
+        const vendorId = session.user.vendorId;
+        const ownCandidates = request.candidates.filter((candidate) => {
+          const candidateVendorId = candidate.vendorId || candidate.accountRequest?.vendorId || request.vendorId;
+          return candidateVendorId === vendorId;
+        });
+        const myAssignment = request.vendorAssignments[0] || null;
         const { vendorNotifiedAt: _vendorNotifiedAt, vendorSubmittedAt: _vendorSubmittedAt, ...vendorRequest } = request;
-        return { ...vendorRequest, candidates: request.candidates };
+        return {
+          ...vendorRequest,
+          myVendorAssignment: myAssignment
+            ? { id: myAssignment.id, status: myAssignment.status, notifiedAt: myAssignment.notifiedAt, submittedAt: myAssignment.submittedAt }
+            : null,
+          candidates: ownCandidates,
+        };
       }
       return { ...request, candidates: request.candidates };
     });
