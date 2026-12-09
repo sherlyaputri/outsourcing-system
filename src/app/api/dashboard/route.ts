@@ -4,6 +4,7 @@ import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { getMitraShift } from "@/lib/mitra-shift";
 import { expireMissingSkbn } from "@/lib/expire-missing-skbn";
+import { calculateVendorRequestKpis } from "@/lib/vendor-request-kpi";
 
 export const dynamic = "force-dynamic";
 
@@ -46,7 +47,7 @@ export async function GET() {
       stats = { totalAbsensi, sudahAbsenHariIni: !!absensiHariIni, absensiHariIni, waktuKerja };
     } else if (role === "VENDOR") {
       await expireMissingSkbn();
-      const [totalMitra, totalKlaim, totalInvoice, pendingAccountReqs, overdueSkbnMitras] = await Promise.all([
+      const [totalMitra, totalKlaim, totalInvoice, pendingAccountReqs, overdueSkbnMitras, offeredRequests] = await Promise.all([
         prisma.user.count({ where: { vendorId, role: "MITRA", status: "ACTIVE" } }),
         prisma.claim.count({ where: { vendorId: vendorId! } }),
         prisma.invoice.count({ where: { vendorId: vendorId! } }),
@@ -62,26 +63,93 @@ export async function GET() {
           select: { user: { select: { name: true } } },
           orderBy: { user: { name: "asc" } },
         }),
+        prisma.oSRequest.findMany({
+          where: {
+            OR: [
+              { vendorId: vendorId! },
+              { vendorAssignments: { some: { vendorId: vendorId! } } },
+            ],
+          },
+          select: {
+            vendorId: true,
+            vendorAssignments: {
+              where: { vendorId: vendorId! },
+              select: { vendorId: true },
+            },
+            candidates: {
+              select: {
+                vendorId: true,
+                accountRequest: { select: { vendorId: true } },
+              },
+            },
+          },
+        }),
       ]);
       const skbnClosureNotices = overdueSkbnMitras.map(({ user }) =>
         `Akun Mitra ${user.name} ditutup karena SKBN melewati tenggat. Tugaskan Mitra OS pengganti.`,
       );
-      stats = { totalMitra, totalKlaim, totalInvoice, pendingAccountReqs, skbnClosureNotices };
+      const vendorRequestKpi = calculateVendorRequestKpis([vendorId!], offeredRequests)[vendorId!];
+      stats = {
+        totalMitra,
+        totalKlaim,
+        totalInvoice,
+        pendingAccountReqs,
+        skbnClosureNotices,
+        vendorRequestKpi,
+      };
     } else if (role === "FINANCE") {
       const totalInvoice = await prisma.invoice.count();
       const totalKlaim = await prisma.claim.count();
       return NextResponse.json({ totalInvoice, totalKlaim });
     } else if (role === "VM") {
-      const totalVendor = await prisma.vendor.count({ where: { status: "ACTIVE" } });
-      const totalMitra = await prisma.user.count({ where: { role: "MITRA", status: "ACTIVE" } });
-      const pendingAccountRequests = await prisma.accountRequest.count({ where: { status: "PENDING", type: "MITRA" } });
+      const [vendors, totalMitra, pendingAccountRequests, pendingRequests, totalKlaim, totalInvoice, assignedRequests] = await Promise.all([
+        prisma.vendor.findMany({
+          select: { id: true, name: true, status: true },
+          orderBy: { name: "asc" },
+        }),
+        prisma.user.count({ where: { role: "MITRA", status: "ACTIVE" } }),
+        prisma.accountRequest.count({ where: { status: "PENDING", type: "MITRA" } }),
+        prisma.oSRequest.count({
+          where: { status: { in: ["APPROVED_COO", "VENDOR_SELECTED"] } },
+        }),
+        prisma.claim.count({ where: { status: "SUBMITTED" } }),
+        prisma.invoice.count({ where: { status: "SUBMITTED" } }),
+        prisma.oSRequest.findMany({
+          where: {
+            OR: [
+              { vendorId: { not: null } },
+              { vendorAssignments: { some: {} } },
+            ],
+          },
+          select: {
+            vendorId: true,
+            vendorAssignments: { select: { vendorId: true } },
+            candidates: {
+              select: {
+                vendorId: true,
+                accountRequest: { select: { vendorId: true } },
+              },
+            },
+          },
+        }),
+      ]);
+      const totalVendor = vendors.filter((vendor) => vendor.status === "ACTIVE").length;
       const pendingApprovals = pendingAccountRequests;
-      const pendingRequests = await prisma.oSRequest.count({
-        where: { status: { in: ["APPROVED_COO", "VENDOR_SELECTED"] } },
-      });
-      const totalKlaim = await prisma.claim.count({ where: { status: "SUBMITTED" } });
-      const totalInvoice = await prisma.invoice.count({ where: { status: "SUBMITTED" } });
-      stats = { totalVendor, totalMitra, pendingApprovals, pendingRequests, totalKlaim, totalInvoice };
+      const requestKpis = calculateVendorRequestKpis(vendors.map((vendor) => vendor.id), assignedRequests);
+      stats = {
+        totalVendor,
+        totalMitra,
+        pendingApprovals,
+        pendingRequests,
+        totalKlaim,
+        totalInvoice,
+        vendorRequestKpis: vendors.map((vendor) => ({
+          vendorId: vendor.id,
+          vendorName: vendor.name,
+          status: vendor.status,
+          ...requestKpis[vendor.id],
+        })),
+      };
     } else if (role === "SM") {
       const myRequests = await prisma.oSRequest.count({
         where: { requesterId: session.user.id },

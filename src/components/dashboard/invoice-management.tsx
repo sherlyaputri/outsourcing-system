@@ -4,6 +4,7 @@ import { FormEvent, useEffect, useState } from "react";
 import { useSession } from "next-auth/react";
 import DashboardLayout from "@/components/layout/dashboard-layout";
 import { Button } from "@/components/ui/button";
+import { DocumentFileInput } from "@/components/ui/document-file-input";
 import { formatCurrency } from "@/lib/utils";
 
 type Vendor = { id: string; name: string; managementFeeRate: number; paymentTermsDays?: number };
@@ -203,8 +204,44 @@ export function InvoiceManagementPage() {
         {isFinance && selected.status === "DRAFT" && <form onSubmit={e => void addClaim(e, selected)} className="grid gap-2 rounded-lg border p-3 md:grid-cols-4"><label>Jenis klaim<input required name="jenisClaim" className="mt-1 w-full rounded border bg-background p-2" /></label><label>Nominal<input required min="1" type="number" name="nominal" className="mt-1 w-full rounded border bg-background p-2" /></label><label>Keterangan<input name="catatan" className="mt-1 w-full rounded border bg-background p-2" /></label><Button disabled={busy} className="self-end">Tambah Klaim</Button></form>}
         {selected.status === "DRAFT" && <p className="text-xs text-muted-foreground">Draft: biaya dihitung dari jumlah absensi HADIR × Rp100.000. Management fee mengikuti pengaturan vendor; PPN dan PPh dihitung dari management fee. Total klaim dikurangkan penuh.</p>}
       </div></div>}
-      {paymentId && (() => { const invoice = invoices.find(i => i.id === paymentId); return invoice ? <div className="fixed inset-0 z-50 grid place-items-center bg-black/40 p-4"><form onSubmit={e => void pay(e, invoice)} className="w-full max-w-md space-y-3 rounded-xl bg-background p-5"><h2 className="text-lg font-bold">Konfirmasi Pembayaran</h2><p>Total invoice: {formatCurrency(invoice.totalTagihan)}</p><label className="block text-sm">Nominal pembayaran<input required type="number" name="nominalPembayaran" defaultValue={invoice.totalTagihan} className="mt-1 w-full rounded border bg-background p-2" /></label><label className="block text-sm">Tanggal pembayaran<input required type="date" name="tanggalPembayaran" className="mt-1 w-full rounded border bg-background p-2" /></label><label className="block text-sm">Bukti transfer<input required type="file" name="proof" accept=".pdf,.jpg,.jpeg,.png" className="mt-1 w-full" /></label><label className="block text-sm">Keterangan (opsional)<input name="catatanPembayaran" className="mt-1 w-full rounded border bg-background p-2" /></label><div className="flex justify-end gap-2"><Button type="button" variant="outline" onClick={() => setPaymentId(null)}>Batal</Button><Button disabled={busy}>Konfirmasi Paid</Button></div></form></div> : null; })()}
-      {fakturPajakId && (() => { const invoice = invoices.find(i => i.id === fakturPajakId); return invoice ? <div className="fixed inset-0 z-50 grid place-items-center bg-black/40 p-4"><form onSubmit={e => void uploadFakturPajak(e, invoice)} className="w-full max-w-md space-y-3 rounded-xl bg-background p-5"><h2 className="text-lg font-bold">Unggah Faktur Pajak</h2><p>Invoice {invoice.nomorInvoice}</p><p className="text-sm text-muted-foreground">Batas unggah: {dateTimeLabel(invoice.fakturPajakDeadlineAt)} (36 jam setelah dipublikasikan).</p>{invoice.fakturPajakDeadlineAt && Date.now() > new Date(invoice.fakturPajakDeadlineAt).getTime() && <p className="text-sm text-destructive">Deadline terlewati. Unggahan tetap diterima dan ditandai terlambat.</p>}<label className="block text-sm">File faktur pajak<input required type="file" name="fakturPajak" accept=".pdf,.jpg,.jpeg,.png" className="mt-1 w-full" /></label><p className="text-xs text-muted-foreground">Format PDF/JPG/PNG, maksimal 5 MB.</p><div className="flex justify-end gap-2"><Button type="button" variant="outline" disabled={busy} onClick={() => setFakturPajakId(null)}>Batal</Button><Button disabled={busy}>{busy ? "Mengunggah..." : "Unggah"}</Button></div></form></div> : null; })()}
+      {paymentId && (() => {
+        const invoice = invoices.find(i => i.id === paymentId);
+        return invoice ? (
+          <div className="fixed inset-0 z-50 grid place-items-center bg-black/40 p-4">
+            <form onSubmit={e => void pay(e, invoice)} className="w-full max-w-md space-y-3 rounded-xl bg-background p-5">
+              <h2 className="text-lg font-bold">Konfirmasi Pembayaran</h2>
+              <p>Total invoice: {formatCurrency(invoice.totalTagihan)}</p>
+              <label className="block text-sm">Nominal pembayaran<input required type="number" name="nominalPembayaran" defaultValue={invoice.totalTagihan} className="mt-1 w-full rounded border bg-background p-2" /></label>
+              <label className="block text-sm">Tanggal pembayaran<input required type="date" name="tanggalPembayaran" className="mt-1 w-full rounded border bg-background p-2" /></label>
+              <DocumentFileInput name="proof" label="Bukti transfer" accept=".pdf,.jpg,.jpeg,.png" required />
+              <label className="block text-sm">Keterangan (opsional)<input name="catatanPembayaran" className="mt-1 w-full rounded border bg-background p-2" /></label>
+              <div className="flex justify-end gap-2">
+                <Button type="button" variant="outline" onClick={() => setPaymentId(null)}>Batal</Button>
+                <Button disabled={busy}>Konfirmasi Paid</Button>
+              </div>
+            </form>
+          </div>
+        ) : null;
+      })()}
+      {fakturPajakId && (() => {
+        const invoice = invoices.find(i => i.id === fakturPajakId);
+        return invoice ? (
+          <div className="fixed inset-0 z-50 grid place-items-center bg-black/40 p-4">
+            <form onSubmit={e => void uploadFakturPajak(e, invoice)} className="w-full max-w-md space-y-3 rounded-xl bg-background p-5">
+              <h2 className="text-lg font-bold">Unggah Faktur Pajak</h2>
+              <p>Invoice {invoice.nomorInvoice}</p>
+              <p className="text-sm text-muted-foreground">Batas unggah: {dateTimeLabel(invoice.fakturPajakDeadlineAt)} (36 jam setelah dipublikasikan).</p>
+              {invoice.fakturPajakDeadlineAt && Date.now() > new Date(invoice.fakturPajakDeadlineAt).getTime() && <p className="text-sm text-destructive">Deadline terlewati. Unggahan tetap diterima dan ditandai terlambat.</p>}
+              <DocumentFileInput name="fakturPajak" label="File faktur pajak" accept=".pdf,.jpg,.jpeg,.png" required />
+              <p className="text-xs text-muted-foreground">Format PDF/JPG/PNG, maksimal 5 MB.</p>
+              <div className="flex justify-end gap-2">
+                <Button type="button" variant="outline" disabled={busy} onClick={() => setFakturPajakId(null)}>Batal</Button>
+                <Button disabled={busy}>{busy ? "Mengunggah..." : "Unggah"}</Button>
+              </div>
+            </form>
+          </div>
+        ) : null;
+      })()}
       {invoiceToPrint && <article id="invoice-print-root" aria-hidden="true">
         <h1 className="print-title">INVOICE LAYANAN OUTSOURCING</h1>
         <section className="print-meta">

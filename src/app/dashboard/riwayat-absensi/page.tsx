@@ -10,6 +10,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
+import { DocumentFileInput } from "@/components/ui/document-file-input";
 import { Download, History } from "lucide-react";
 import { toast } from "sonner";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -937,7 +938,7 @@ export default function RiwayatAbsensiPage() {
           <label className="block space-y-1 text-sm">Tanggal<input required type="date" value={manualForm.date} onChange={(event) => setManualForm({ ...manualForm, date: event.target.value })} className="w-full rounded-md border bg-background p-2" /></label>
           <label className="block space-y-1 text-sm">Kehadiran<select value={manualForm.type} onChange={(event) => setManualForm({ ...manualForm, type: event.target.value })} className="w-full rounded-md border bg-background p-2"><option value="HADIR">Hadir</option><option value="ALPHA">Tidak hadir</option></select></label>
           <label className="block space-y-1 text-sm">Alasan<textarea required rows={3} maxLength={2000} value={manualForm.reason} onChange={(event) => setManualForm({ ...manualForm, reason: event.target.value })} className="w-full rounded-md border bg-background p-2" /></label>
-          <label className="block space-y-1 text-sm">Foto bukti (JPG/PNG, maks. 5 MB)<input required type="file" accept="image/jpeg,image/png" onChange={(event) => setManualForm({ ...manualForm, evidence: event.target.files?.[0] || null })} className="w-full rounded-md border bg-background p-2" /></label>
+          <DocumentFileInput name="evidence" label="Foto bukti (JPG/PNG, maks. 5 MB)" accept="image/jpeg,image/png" required onFileChange={(file) => setManualForm({ ...manualForm, evidence: file })} />
           <div className="flex justify-end gap-2"><Button type="button" variant="outline" disabled={savingManual} onClick={() => setManualOpen(false)}>Batal</Button><Button type="submit" disabled={savingManual}>{savingManual ? "Mengirim..." : "Kirim Banding"}</Button></div>
         </form></DialogContent>
       </Dialog>

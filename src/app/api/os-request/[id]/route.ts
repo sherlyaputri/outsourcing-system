@@ -23,6 +23,55 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
       return NextResponse.json({ error: "Request tidak ditemukan" }, { status: 404 });
     }
 
+    if (action === "DECLINE_VENDOR") {
+      if (session.user.role !== "VENDOR" || !session.user.vendorId) {
+        return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+      }
+
+      const vendorId = session.user.vendorId;
+      if (!["VENDOR_SELECTED", "WAITING_SELECTION"].includes(osRequest.status)) {
+        return NextResponse.json({ error: "Request ini sudah tidak dapat diproses." }, { status: 409 });
+      }
+
+      const declined = await prisma.$transaction(async (tx) => {
+        const openAssignment = await tx.oSRequestVendor.updateMany({
+          where: {
+            osRequestId: params.id,
+            vendorId,
+            status: "OPEN",
+          },
+          data: { status: "DECLINED" },
+        });
+        if (openAssignment.count === 1) return true;
+
+        const directAssignment = await tx.oSRequest.findFirst({
+          where: {
+            id: params.id,
+            vendorId,
+            status: "VENDOR_SELECTED",
+            vendorAssignments: { none: { vendorId } },
+          },
+          select: { id: true },
+        });
+        if (!directAssignment) return false;
+
+        const createdAssignment = await tx.oSRequestVendor.createMany({
+          data: {
+            osRequestId: params.id,
+            vendorId,
+            status: "DECLINED",
+          },
+          skipDuplicates: true,
+        });
+        return createdAssignment.count === 1;
+      });
+
+      if (!declined) {
+        return NextResponse.json({ error: "Request sudah diproses atau tidak dapat ditolak." }, { status: 409 });
+      }
+      return NextResponse.json({ success: true });
+    }
+
     // Fallback for VM to broadcast if no eligible vendor existed when COO approved
     if (action === "BROADCAST_VENDORS" && session.user.role === "VM" && osRequest.type === "PENAMBAHAN") {
       if (osRequest.status !== "APPROVED_COO") {

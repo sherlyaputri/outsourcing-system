@@ -8,6 +8,7 @@ import { getPositionCode, parseVendorPositionCodes } from "@/lib/vendor-service-
 class CandidateQuotaReachedError extends Error {}
 class VendorEmployeeUnavailableError extends Error {}
 class CandidateRequiredFieldsMissingError extends Error {}
+class CandidateRequestUnavailableError extends Error {}
 
 interface CandidatePayload {
   name: string;
@@ -158,6 +159,7 @@ export async function POST(req: NextRequest) {
           {
             vendorId,
             status: "VENDOR_SELECTED",
+            vendorAssignments: { none: { vendorId } },
           },
           {
             type: "PENAMBAHAN",
@@ -462,8 +464,19 @@ export async function POST(req: NextRequest) {
             ...(osRequest.vendorSubmittedAt ? {} : { vendorSubmittedAt: new Date() }),
           },
         });
-        if (reservedRequest.count !== 1) return false;
+        if (reservedRequest.count !== 1) throw new CandidateRequestUnavailableError();
       } else {
+        const reservedAssignment = await tx.oSRequestVendor.createMany({
+          data: {
+            osRequestId,
+            vendorId,
+            status: "SUBMITTED",
+            submittedAt: new Date(),
+          },
+          skipDuplicates: true,
+        });
+        if (reservedAssignment.count !== 1) return false;
+
         const reservedRequest = await tx.oSRequest.updateMany({
           where: {
             id: osRequestId,
@@ -475,7 +488,7 @@ export async function POST(req: NextRequest) {
             ...(osRequest.vendorSubmittedAt ? {} : { vendorSubmittedAt: new Date() }),
           },
         });
-        if (reservedRequest.count !== 1) return false;
+        if (reservedRequest.count !== 1) throw new CandidateRequestUnavailableError();
       }
 
       for (let index = 0; index < normalizedCandidates.length; index += 1) {
@@ -549,6 +562,9 @@ export async function POST(req: NextRequest) {
     console.error("Candidate POST error:", error);
     if (error instanceof VendorEmployeeUnavailableError) {
       return NextResponse.json({ error: "Data karyawan sudah dipakai untuk pengajuan lain." }, { status: 409 });
+    }
+    if (error instanceof CandidateRequestUnavailableError) {
+      return NextResponse.json({ error: "Request ini sudah tidak dapat menerima data kandidat." }, { status: 409 });
     }
     return NextResponse.json({ error: "Internal Server Error" }, { status: 500 });
   }

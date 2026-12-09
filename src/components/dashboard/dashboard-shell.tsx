@@ -22,6 +22,21 @@ export interface DashboardStats {
   approvedTotal?: number;
   rejectedTotal?: number;
   skbnClosureNotices?: string[];
+  vendorRequestKpi?: {
+    total: number;
+    fulfilled: number;
+    unfulfilled: number;
+    rate: number;
+  };
+  vendorRequestKpis?: Array<{
+    vendorId: string;
+    vendorName: string;
+    status: string;
+    total: number;
+    fulfilled: number;
+    unfulfilled: number;
+    rate: number;
+  }>;
 }
 
 interface DashboardShellProps {

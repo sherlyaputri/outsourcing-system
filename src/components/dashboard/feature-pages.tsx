@@ -1,6 +1,6 @@
 "use client";
 
-import { Children, FormEvent, isValidElement, ReactNode, useEffect, useRef, useState } from "react";
+import { Children, FormEvent, isValidElement, ReactNode, useEffect, useState } from "react";
 import { useSession } from "next-auth/react";
 import DashboardLayout from "@/components/layout/dashboard-layout";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -9,6 +9,7 @@ import { StatusBadge } from "@/components/ui/status-badge";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { DEFAULT_PAGE_SIZE, TablePagination } from "@/components/ui/table-pagination";
+import { DocumentFileInput } from "@/components/ui/document-file-input";
 import { FileText, User, Mail, Phone, MapPin, Briefcase, CreditCard, Shield, ExternalLink, Calendar, Edit, Eye, Check, Upload, Search, RotateCcw, Copy, KeyRound } from "lucide-react";
 import { cn, formatCurrency, formatDate, getStatusLabel } from "@/lib/utils";
 import { InvoiceManagementPage } from "@/components/dashboard/invoice-management";
@@ -1124,128 +1125,6 @@ function MitraDetailDialog({
   );
 }
 
-function DocumentFileInput({
-  name,
-  label,
-  accept = ".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png",
-  required = false,
-  existingFileName,
-  existingUrl,
-  helpText,
-  multiple = false,
-  onFileChange,
-}: {
-  name: string;
-  label: string;
-  accept?: string;
-  required?: boolean;
-  existingFileName?: string | null;
-  existingUrl?: string | null;
-  helpText?: string;
-  multiple?: boolean;
-  onFileChange?: (file: File | null) => void;
-}) {
-  const [selectedFile, setSelectedFile] = useState<string | null>(null);
-  const inputRef = useRef<HTMLInputElement>(null);
-
-  const hasExisting = Boolean(existingFileName);
-
-  return (
-    <div className="space-y-1.5">
-      <label className="block text-xs font-medium text-foreground cursor-pointer" onClick={() => inputRef.current?.click()}>
-        {label}
-        {required ? <RequiredMark /> : <OptionalMark />}
-      </label>
-
-      <div
-        onClick={() => inputRef.current?.click()}
-        className={cn(
-          "flex items-center justify-between gap-2 px-3 py-2 rounded-lg border text-xs cursor-pointer transition-colors shadow-xs",
-          selectedFile
-            ? "border-blue-400 bg-blue-50/40 text-blue-900"
-            : hasExisting
-              ? "border-green-300 bg-green-50/30 text-green-900"
-              : "border-input bg-background hover:bg-muted/40 text-muted-foreground"
-        )}
-      >
-        <div className="flex items-center gap-2 truncate">
-          <FileText className={cn("h-4 w-4 shrink-0", selectedFile ? "text-blue-600" : hasExisting ? "text-green-600" : "text-muted-foreground")} />
-          <span className="truncate">
-            {selectedFile ? (
-              <span className="text-foreground font-medium">{selectedFile} (Siap diunggah)</span>
-            ) : hasExisting ? (
-              <span className="text-foreground font-semibold">{existingFileName}</span>
-            ) : (
-              <span className="text-muted-foreground italic">Belum ada file dipilih...</span>
-            )}
-          </span>
-        </div>
-
-        <div className="flex items-center gap-1.5 shrink-0">
-          {hasExisting && existingUrl && !selectedFile && (
-            <a
-              href={existingUrl}
-              target="_blank"
-              rel="noreferrer"
-              onClick={(e) => {
-                e.stopPropagation();
-                if (existingUrl.startsWith("data:")) {
-                  e.preventDefault();
-                  const win = window.open("");
-                  if (win) {
-                    if (existingUrl.startsWith("data:application/pdf")) {
-                      win.document.write(`<title>${existingFileName || "Dokumen"}</title><body style="margin:0;"><iframe src="${existingUrl}" style="border:none;width:100vw;height:100vh;"></iframe></body>`);
-                    } else {
-                      win.document.write(`<title>${existingFileName || "Foto"}</title><body style="margin:0;background:#0f172a;display:flex;align-items:center;justify-content:center;min-height:100vh;"><img src="${existingUrl}" style="max-width:95vw;max-height:95vh;object-fit:contain;border-radius:8px;box-shadow:0 10px 25px rgba(0,0,0,0.5);" /></body>`);
-                    }
-                  }
-                }
-              }}
-              className="text-primary hover:underline px-2 py-1 text-[11px] font-medium rounded hover:bg-primary/10 transition-colors"
-            >
-              Lihat
-            </a>
-          )}
-          <span className="px-2.5 py-1 rounded bg-muted font-medium text-foreground text-[11px] hover:bg-muted/80 border">
-            {hasExisting || selectedFile ? "Ganti File" : "Pilih File"}
-          </span>
-        </div>
-
-        <input
-          ref={inputRef}
-          type="file"
-          name={name}
-          accept={accept}
-          required={required && !hasExisting && !selectedFile}
-          multiple={multiple}
-          className="hidden"
-          onChange={(e) => {
-            const files = e.target.files;
-            onFileChange?.(files?.[0] || null);
-            if (files && files.length > 0) {
-              if (multiple && files.length > 1) {
-                setSelectedFile(`${files.length} file dipilih`);
-              } else {
-                setSelectedFile(files[0].name);
-              }
-            } else {
-              setSelectedFile(null);
-            }
-          }}
-        />
-      </div>
-
-      {hasExisting && existingUrl && accept.startsWith("image/") && (
-        <a href={existingUrl} target="_blank" rel="noreferrer" className="block w-fit overflow-hidden rounded-md border bg-muted/20" onClick={(event) => event.stopPropagation()}>
-          <img src={existingUrl} alt={existingFileName || label} className="h-24 max-w-40 object-contain" />
-        </a>
-      )}
-
-      {helpText && <p className="text-[11px] text-muted-foreground leading-relaxed">{helpText}</p>}
-    </div>
-  );
-}
-
 function MitraEditDialog({
   mitra,
   onClose,
@@ -1832,51 +1711,44 @@ function CandidateFields({
       <label className="space-y-1 text-sm">Nama Mitra<RequiredMark />
         <input className={fieldClass} value={candidate.name} onChange={(event) => update(index, "name", event.target.value)} required />
       </label>
-      {includeBodyPhoto && <label className="space-y-1 text-sm">Foto Seluruh Badan (JPG/PNG, maks. 5 MB)<RequiredMark />
-        <input className={fieldClass} type="file" accept="image/jpeg,image/png" onChange={(event) => update(index, "fotoSeluruhBadan", event.target.files?.[0] || null)} required />
-      </label>}
-      {!includeBodyPhoto && <label className="space-y-1 text-sm">NIK KTP (16 digit angka)<RequiredMark />
-        <input className={fieldClass} type="text" inputMode="numeric" pattern="[0-9]{16}" maxLength={16} value={candidate.nik} onChange={(event) => update(index, "nik", event.target.value.replace(/\D/g, "").slice(0, 16))} required />
-      </label>}
-      <label className="space-y-1 text-sm">Upload KTP (JPG/PNG, maks. 5 MB)<RequiredMark />
-        <input className={fieldClass} type="file" accept="image/jpeg,image/png" onChange={(event) => update(index, "fotoKtp", event.target.files?.[0] || null)} required />
-      </label>
-      {includeBodyPhoto && <label className="space-y-1 text-sm">NIK KTP (16 digit angka)<RequiredMark />
-        <input className={fieldClass} type="text" inputMode="numeric" pattern="[0-9]{16}" maxLength={16} value={candidate.nik} onChange={(event) => update(index, "nik", event.target.value.replace(/\D/g, "").slice(0, 16))} required />
-      </label>}
-      {showSimFields && <>
-        {includeBodyPhoto && <label className="space-y-1 text-sm">Upload SIM (JPG/PNG, maks. 5 MB){simRequired ? <RequiredMark /> : <OptionalMark />}
-          <input className={fieldClass} type="file" accept="image/jpeg,image/png" onChange={(event) => update(index, "fotoSim", event.target.files?.[0] || null)} required={simRequired} />
-        </label>}
-        <div className="space-y-2">
-          <label className="block space-y-1 text-sm">Jenis SIM{simRequired ? <RequiredMark /> : <OptionalMark />}
-            <select className={fieldClass} value={candidate.jenisSim} onChange={(event) => update(index, "jenisSim", event.target.value)} required={simRequired}>
-              <option value="">Pilih jenis SIM</option>
-              {simTypesForPosition(position).map((kind) => <option key={kind} value={kind}>SIM {kind}</option>)}
-            </select>
-          </label>
-          <label className="block space-y-1 text-sm">No. SIM (maks. 16 digit){simRequired ? <RequiredMark /> : <OptionalMark />}
-            <input className={fieldClass} type="text" inputMode="numeric" maxLength={16} value={candidate.noSim} onChange={(event) => update(index, "noSim", event.target.value.replace(/\D/g, "").slice(0, 16))} required={simRequired} />
-          </label>
-        </div>
-      </>}
-      {!includeBodyPhoto && showSimFields && <>
-        <label className="space-y-1 text-sm">Foto SIM (JPG/PNG, maks. 5 MB){simRequired ? <RequiredMark /> : <OptionalMark />}
-          <input className={fieldClass} type="file" accept="image/jpeg,image/png" onChange={(event) => update(index, "fotoSim", event.target.files?.[0] || null)} required={simRequired} />
-        </label>
-      </>}
-      <label className="space-y-1 text-sm md:col-span-2">SKCK (PDF/JPG/PNG, maks. 5 MB)<RequiredMark />
-        <input className={fieldClass} type="file" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png" onChange={(event) => update(index, "skck", event.target.files?.[0] || null)} required />
-      </label>
-      <label className="space-y-1 text-sm md:col-span-2">SKBN (PDF/JPG/PNG, maks. 5 MB)<OptionalMark />
-        <input className={fieldClass} type="file" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png" onChange={(event) => update(index, "skbn", event.target.files?.[0] || null)} />
-      </label>
+      {includeBodyPhoto
+        ? <DocumentFileInput name={`fotoSeluruhBadan-${index}`} label="Foto Seluruh Badan (JPG/PNG, maks. 5 MB)" accept="image/jpeg,image/png" required onFileChange={(file) => update(index, "fotoSeluruhBadan", file)} />
+        : <div aria-hidden="true" />}
       <label className="space-y-1 text-sm">No. HP (maks. 15 digit)<RequiredMark />
         <input className={fieldClass} type="text" inputMode="numeric" pattern="08[0-9]{8,13}" maxLength={15} placeholder="08xxxxxxxxxxxx" value={candidate.phone} onChange={(event) => update(index, "phone", event.target.value.replace(/\D/g, "").slice(0, 15))} required />
       </label>
       <label className="space-y-1 text-sm">Email (format: nama@domain.com)<RequiredMark />
         <input className={fieldClass} type="email" placeholder="nama@domain.com" value={candidate.email} onChange={(event) => update(index, "email", event.target.value)} required />
       </label>
+      <label className="space-y-1 text-sm">NIK KTP (16 digit angka)<RequiredMark />
+        <input className={fieldClass} type="text" inputMode="numeric" pattern="[0-9]{16}" maxLength={16} value={candidate.nik} onChange={(event) => update(index, "nik", event.target.value.replace(/\D/g, "").slice(0, 16))} required />
+      </label>
+      <DocumentFileInput name={`fotoKtp-${index}`} label="Upload KTP (JPG/PNG, maks. 5 MB)" accept="image/jpeg,image/png" required onFileChange={(file) => update(index, "fotoKtp", file)} />
+      {showSimFields && <>
+        <label className="space-y-1 text-sm">Jenis SIM{simRequired ? <RequiredMark /> : <OptionalMark />}
+          <select className={fieldClass} value={candidate.jenisSim} onChange={(event) => update(index, "jenisSim", event.target.value)} required={simRequired}>
+            <option value="">Pilih jenis SIM</option>
+            {simTypesForPosition(position).map((kind) => <option key={kind} value={kind}>SIM {kind}</option>)}
+          </select>
+        </label>
+        <DocumentFileInput
+          name={`fotoSim-${index}`}
+          label={includeBodyPhoto ? "Upload SIM (JPG/PNG, maks. 5 MB)" : "Foto SIM (JPG/PNG, maks. 5 MB)"}
+          accept="image/jpeg,image/png"
+          required={simRequired}
+          onFileChange={(file) => update(index, "fotoSim", file)}
+        />
+        <label className="space-y-1 text-sm">No. SIM (maks. 16 digit){simRequired ? <RequiredMark /> : <OptionalMark />}
+          <input className={fieldClass} type="text" inputMode="numeric" maxLength={16} value={candidate.noSim} onChange={(event) => update(index, "noSim", event.target.value.replace(/\D/g, "").slice(0, 16))} required={simRequired} />
+        </label>
+        <div aria-hidden="true" />
+      </>}
+      <div className="md:col-span-2">
+        <DocumentFileInput name={`skck-${index}`} label="SKCK (PDF/JPG/PNG, maks. 5 MB)" required onFileChange={(file) => update(index, "skck", file)} />
+      </div>
+      <div className="md:col-span-2">
+        <DocumentFileInput name={`skbn-${index}`} label="SKBN (PDF/JPG/PNG, maks. 5 MB)" onFileChange={(file) => update(index, "skbn", file)} />
+      </div>
       <p className="text-sm font-medium md:col-span-2">Alamat sesuai KTP</p>
       <RegionPicker
         value={{
@@ -2847,6 +2719,7 @@ function VendorCandidateForm({
   );
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [declining, setDeclining] = useState(false);
 
   function updateCandidate(index: number, field: keyof CandidateDraft, value: string | File | null) {
     setCandidates((current) => current.map((candidate, candidateIndex) => (
@@ -2959,13 +2832,31 @@ function VendorCandidateForm({
     }
   }
 
+  async function declineRequest() {
+    if (!window.confirm("Apakah Anda yakin tidak dapat memenuhi request ini?")) return;
+    setError(null);
+    setSaving(true);
+    setDeclining(true);
+    try {
+      await sendJson(`/api/os-request/${encodeURIComponent(request.id)}`, "PATCH", {
+        action: "DECLINE_VENDOR",
+      });
+      onSubmitted();
+    } catch (declineError) {
+      setError(declineError instanceof Error ? declineError.message : "Gagal menolak request.");
+    } finally {
+      setSaving(false);
+      setDeclining(false);
+    }
+  }
+
   const canSubmitCandidates = request.myVendorAssignment
     ? request.myVendorAssignment.status === "OPEN" && ["VENDOR_SELECTED", "WAITING_SELECTION"].includes(request.status)
     : request.status === "VENDOR_SELECTED";
   if (!canSubmitCandidates) return null;
 
   return (
-    <Dialog open onOpenChange={(open) => { if (!open && !saving) onClose(); }}>
+    <Dialog open onOpenChange={(open) => { if (!open && !saving) onClose(); }} className="max-w-2xl">
       <DialogHeader>
         <DialogTitle>Isi data Mitra OS</DialogTitle>
       </DialogHeader>
@@ -3103,13 +2994,8 @@ function VendorCandidateForm({
                           </div>
                         ) : null;
                       })()}
-                      <label className="block space-y-1 text-sm">
-                        Foto Seluruh Badan (JPG/PNG, maks. 5 MB)<RequiredMark />
-                        <input className={fieldClass} type="file" accept="image/jpeg,image/png" onChange={(event) => updateCandidate(index, "fotoSeluruhBadan", event.target.files?.[0] || null)} required />
-                      </label>
-                      <label className="block space-y-1 text-sm">SKBN (PDF/JPG/PNG, maks. 5 MB)<OptionalMark />
-                        <input className={fieldClass} type="file" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png" onChange={(event) => updateCandidate(index, "skbn", event.target.files?.[0] || null)} />
-                      </label>
+                      <DocumentFileInput name={`fotoSeluruhBadan-${index}`} label="Foto Seluruh Badan (JPG/PNG, maks. 5 MB)" accept="image/jpeg,image/png" required onFileChange={(file) => updateCandidate(index, "fotoSeluruhBadan", file)} />
+                      <DocumentFileInput name={`skbn-${index}`} label="SKBN (PDF/JPG/PNG, maks. 5 MB)" onFileChange={(file) => updateCandidate(index, "skbn", file)} />
                     </div>
                   );
                 })() : (
@@ -3147,9 +3033,14 @@ function VendorCandidateForm({
               )}
               <Button type="button" variant="outline" disabled={saving} onClick={onClose}>Tutup</Button>
             </div>
-            <Button type="submit" disabled={saving || candidates.length < 1 || candidates.length > 10}>
-              {saving ? "Mengirim..." : "Submit"}
-            </Button>
+            <div className="flex gap-2">
+              <Button type="button" variant="destructive" disabled={saving} onClick={() => void declineRequest()}>
+                {declining ? "Memproses..." : "Tidak Dapat Memenuhi"}
+              </Button>
+              <Button type="submit" disabled={saving || candidates.length < 1 || candidates.length > 10}>
+                {saving && !declining ? "Mengirim..." : "Submit"}
+              </Button>
+            </div>
           </div>
         </form>
       </DialogContent>
@@ -3801,7 +3692,7 @@ export function OSRequestPage() {
     activeReviewRequest && activeReviewRequest.type !== "PENGURANGAN",
   );
   const tableHeaders = [
-    "Tanggal",
+    "Tanggal Request",
     "Tanggal Mulai Kerja",
     "Jenis",
     "Jumlah",
@@ -3908,6 +3799,8 @@ export function OSRequestPage() {
                   </Button>
                 ) : hasPendingActivation || item.status === "WAITING_ACTIVATION" ? (
                   <Button size="sm" variant="outline" disabled>Menunggu Aktivasi Akun</Button>
+                ) : item.myVendorAssignment?.status === "DECLINED" ? (
+                  <span className="text-sm font-medium text-destructive">Tidak Dapat Memenuhi</span>
                 ) : item.myVendorAssignment?.status === "CLOSED" && vendorCandidates.length === 0 ? (
                   <Button size="sm" variant="outline" disabled>Kuota Terpenuhi</Button>
                 ) : item.status === "NOT_SELECTED" ? (
@@ -4253,29 +4146,36 @@ export function OSRequestPage() {
               </div>
               {session?.user.role !== "VENDOR" && activeReviewRequest.vendorAssignments && activeReviewRequest.vendorAssignments.length > 0 && (
                 <div className="border-t pt-3">
-                  <p className="mb-1.5 text-xs text-muted-foreground">Vendor Penerima Request (Otomatis)</p>
+                  <p className="mb-1.5 text-xs text-muted-foreground">Status Vendor</p>
                   <div className="flex flex-wrap gap-2">
-                    {activeReviewRequest.vendorAssignments.map((assignment) => (
-                      <span
-                        key={assignment.id}
-                        className="inline-flex items-center gap-1.5 rounded-md border bg-background px-2.5 py-1 text-xs font-medium"
-                      >
-                        <span>{assignment.vendor?.name || "Vendor"}</span>
-                        <span className={`rounded px-1.5 py-0.5 text-[10px] ${
-                          assignment.status === "SUBMITTED"
-                            ? "bg-emerald-100 text-emerald-700"
-                            : assignment.status === "CLOSED"
-                              ? "bg-muted text-muted-foreground"
-                              : "bg-amber-100 text-amber-700"
-                        }`}>
-                          {assignment.status === "SUBMITTED"
-                            ? "Sudah kirim"
-                            : assignment.status === "CLOSED"
-                              ? "Ditutup"
-                              : "Menunggu kandidat"}
+                    {activeReviewRequest.vendorAssignments.map((assignment) => {
+                      const statusClass = assignment.status === "SUBMITTED"
+                        ? "bg-emerald-100 text-emerald-700"
+                        : assignment.status === "DECLINED"
+                          ? "bg-red-100 text-red-700"
+                          : assignment.status === "CLOSED"
+                            ? "bg-muted text-muted-foreground"
+                            : "bg-amber-100 text-amber-700";
+                      const statusLabel = assignment.status === "SUBMITTED"
+                        ? "Sudah kirim"
+                        : assignment.status === "DECLINED"
+                          ? "Tidak dapat memenuhi"
+                          : assignment.status === "CLOSED"
+                            ? "Ditutup"
+                            : "Menunggu kandidat";
+
+                      return (
+                        <span
+                          key={assignment.id}
+                          className="inline-flex items-center gap-1.5 rounded-md border bg-background px-2.5 py-1 text-xs font-medium"
+                        >
+                          <span>{assignment.vendor?.name || "Vendor"}</span>
+                          <span className={`rounded px-1.5 py-0.5 text-[10px] ${statusClass}`}>
+                            {statusLabel}
+                          </span>
                         </span>
-                      </span>
-                    ))}
+                      );
+                    })}
                   </div>
                 </div>
               )}
@@ -4421,14 +4321,8 @@ export function OSRequestPage() {
                               placeholder={candidateDecision.decision === "REJECTED" ? "Tuliskan alasan penolakan kandidat..." : "Tuliskan alasan penerimaan kandidat..."}
                             />
                           </label>
-                          <label className="block space-y-1 text-sm font-medium">
-                            Form Interview (PDF/JPG/PNG, maks. 5 MB)<RequiredMark />
-                            <input className={fieldClass} type="file" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png" onChange={(event) => setCandidateInterviewFile(event.target.files?.[0] || null)} required />
-                          </label>
-                          {isDriverPosition(activeReviewRequest?.posisi) && <label className="block space-y-1 text-sm font-medium">
-                            Hasil Tes Mengemudi (PDF/JPG/PNG, maks. 5 MB)<RequiredMark />
-                            <input className={fieldClass} type="file" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png" onChange={(event) => setCandidateDrivingTestFile(event.target.files?.[0] || null)} required />
-                          </label>}
+                          <DocumentFileInput name="candidateInterview" label="Form Interview (PDF/JPG/PNG, maks. 5 MB)" required onFileChange={setCandidateInterviewFile} />
+                          {isDriverPosition(activeReviewRequest?.posisi) && <DocumentFileInput name="candidateDrivingTest" label="Hasil Tes Mengemudi (PDF/JPG/PNG, maks. 5 MB)" required onFileChange={setCandidateDrivingTestFile} />}
                           <div className="flex justify-end gap-2">
                             <Button type="button" variant="outline" onClick={() => setCandidateDecision(null)}>Batal</Button>
                             <Button type="button" disabled={candidateActionId === candidate.id || !candidateDecisionReason.trim()} onClick={decideCandidate}>
