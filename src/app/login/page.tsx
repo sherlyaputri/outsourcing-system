@@ -16,7 +16,7 @@ const demoAccounts = [
   { role: "GM", email: "gm@wahana.com" },
   { role: "COO", email: "coo@wahana.com" },
   { role: "Vendor", email: "vendor1@majubersama.co.id" },
-  { role: "Vendor 2", email: "vendor2@sejahteramandiri.co.id" },
+  { role: "Vendor 2", email: "vendor2@kerjakeras.co.id" },
   { role: "Mitra", email: "mitra1@wahana.com" },
 ];
 
