@@ -105,6 +105,9 @@ export async function GET(req: NextRequest) {
         const { vendorNotifiedAt: _vendorNotifiedAt, vendorSubmittedAt: _vendorSubmittedAt, ...vendorRequest } = request;
         return {
           ...vendorRequest,
+          status: myAssignment?.status === "OPEN" && request.status === "WAITING_SELECTION"
+            ? "VENDOR_SELECTED"
+            : request.status,
           myVendorAssignment: myAssignment
             ? { id: myAssignment.id, status: myAssignment.status, notifiedAt: myAssignment.notifiedAt, submittedAt: myAssignment.submittedAt }
             : null,

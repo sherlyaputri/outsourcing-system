@@ -2415,7 +2415,7 @@ export function VendorManagementPage() {
   const [selectedVendor, setSelectedVendor] = useState<Vendor | null>(null);
   const [detailVendor, setDetailVendor] = useState<Vendor | null>(null);
   const [showCreateVendor, setShowCreateVendor] = useState(false);
-  const [vendorForm, setVendorForm] = useState({ name: "", email: "", phone: "", paymentTermsDays: 30 });
+  const [vendorForm, setVendorForm] = useState({ name: "", email: "", phone: "", paymentTermsDays: 30, availablePositionCodes: [] as string[] });
   const [reason, setReason] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -2472,7 +2472,7 @@ export function VendorManagementPage() {
     setSaving(true);
     try {
       await sendJson("/api/vendor", "POST", vendorForm);
-      setVendorForm({ name: "", email: "", phone: "", paymentTermsDays: 30 });
+      setVendorForm({ name: "", email: "", phone: "", paymentTermsDays: 30, availablePositionCodes: [] });
       setShowCreateVendor(false);
       vendors.reload();
     } catch (createError) {
@@ -2589,6 +2589,25 @@ export function VendorManagementPage() {
           <label className="block space-y-1 text-sm">Email<RequiredMark /><input className={fieldClass} type="email" value={vendorForm.email} onChange={(event) => setVendorForm({ ...vendorForm, email: event.target.value })} required /></label>
           <label className="block space-y-1 text-sm">No. Telepon<RequiredMark /><input className={fieldClass} type="tel" value={vendorForm.phone} onChange={(event) => setVendorForm({ ...vendorForm, phone: event.target.value })} required maxLength={30} /></label>
           <label className="block space-y-1 text-sm">TOP (hari)<RequiredMark /><input className={fieldClass} type="number" min="0" max="365" step="1" value={vendorForm.paymentTermsDays} onChange={(event) => setVendorForm({ ...vendorForm, paymentTermsDays: Number(event.target.value) })} required /></label>
+          <fieldset className="space-y-2 sm:col-span-2">
+            <legend className="text-sm">Jabatan yang boleh disediakan vendor</legend>
+            <div className="grid gap-2 sm:grid-cols-2">
+              {VENDOR_POSITIONS.map((position) => <label key={position.code} className="flex items-center gap-2 rounded-md border p-2 text-sm">
+                <input
+                  type="checkbox"
+                  checked={vendorForm.availablePositionCodes.includes(position.code)}
+                  disabled={saving}
+                  onChange={(event) => setVendorForm((current) => ({
+                    ...current,
+                    availablePositionCodes: event.target.checked
+                      ? [...current.availablePositionCodes, position.code]
+                      : current.availablePositionCodes.filter((code) => code !== position.code),
+                  }))}
+                />
+                <span>{position.code}: {position.label}</span>
+              </label>)}
+            </div>
+          </fieldset>
           <FormError error={error} />
           <div className="flex justify-end gap-2"><Button type="button" variant="outline" disabled={saving} onClick={() => setShowCreateVendor(false)}>Batal</Button><Button type="submit" disabled={saving}>{saving ? "Menyimpan..." : "Submit"}</Button></div>
         </form></DialogContent>

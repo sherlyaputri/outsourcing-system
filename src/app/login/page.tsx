@@ -16,6 +16,7 @@ const demoAccounts = [
   { role: "GM", email: "gm@wahana.com" },
   { role: "COO", email: "coo@wahana.com" },
   { role: "Vendor", email: "vendor1@majubersama.co.id" },
+  { role: "Vendor 2", email: "vendor2@sejahteramandiri.co.id" },
   { role: "Mitra", email: "mitra1@wahana.com" },
 ];
 
@@ -26,17 +27,17 @@ export default function LoginPage() {
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
-  const [copiedDemoEmail, setCopiedDemoEmail] = useState<string | null>(null);
+  const [copiedDemoValue, setCopiedDemoValue] = useState<string | null>(null);
   const [demoCopyError, setDemoCopyError] = useState("");
 
-  async function copyDemoEmail(value: string) {
+  async function copyDemoValue(value: string) {
     try {
       await navigator.clipboard.writeText(value);
-      setCopiedDemoEmail(value);
+      setCopiedDemoValue(value);
       setDemoCopyError("");
-      window.setTimeout(() => setCopiedDemoEmail((current) => current === value ? null : current), 1500);
+      window.setTimeout(() => setCopiedDemoValue((current) => current === value ? null : current), 1500);
     } catch {
-      setDemoCopyError("Email tidak dapat disalin. Silakan salin email secara manual.");
+      setDemoCopyError("Data demo tidak dapat disalin. Silakan salin secara manual.");
     }
   }
 
@@ -143,16 +144,29 @@ export default function LoginPage() {
                     variant="outline"
                     className="h-7 gap-1 px-2 text-[11px]"
                     aria-label={`Salin email ${account.email}`}
-                    onClick={() => void copyDemoEmail(account.email)}
+                    onClick={() => void copyDemoValue(account.email)}
                   >
-                    {copiedDemoEmail === account.email ? <Check className="h-3 w-3" /> : <Copy className="h-3 w-3" />}
-                    {copiedDemoEmail === account.email ? "Tersalin" : "Salin"}
+                    {copiedDemoValue === account.email ? <Check className="h-3 w-3" /> : <Copy className="h-3 w-3" />}
+                    {copiedDemoValue === account.email ? "Tersalin" : "Salin"}
                   </Button>
                 </React.Fragment>
               ))}
             </div>
             {demoCopyError && <p role="alert" className="mt-2 text-xs text-destructive">{demoCopyError}</p>}
-            <p className="text-xs text-muted-foreground mt-1">Password: password123</p>
+            <div className="mt-2 flex items-center justify-between gap-2 text-xs text-muted-foreground">
+              <p>Password: password123</p>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                className="h-7 gap-1 px-2 text-[11px]"
+                aria-label="Salin password akun demo"
+                onClick={() => void copyDemoValue("password123")}
+              >
+                {copiedDemoValue === "password123" ? <Check className="h-3 w-3" /> : <Copy className="h-3 w-3" />}
+                {copiedDemoValue === "password123" ? "Tersalin" : "Salin"}
+              </Button>
+            </div>
           </div>
         </CardContent>
       </Card>

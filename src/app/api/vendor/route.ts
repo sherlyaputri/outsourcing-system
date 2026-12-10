@@ -77,17 +77,35 @@ export async function POST(req: NextRequest) {
     const email = typeof body.email === "string" ? body.email.trim().toLowerCase() : "";
     const phone = typeof body.phone === "string" ? body.phone.trim() : "";
     const paymentTermsDays = Number(body.paymentTermsDays ?? 30);
+    const availablePositionCodes: unknown = body.availablePositionCodes ?? [];
+    const validPositionCodes = new Set<string>(VENDOR_POSITIONS.map((position) => position.code));
     if (!name || !email || !phone) return NextResponse.json({ error: "Nama vendor, email, dan nomor telepon wajib diisi." }, { status: 400 });
     if (!Number.isInteger(paymentTermsDays) || paymentTermsDays < 0 || paymentTermsDays > 365) return NextResponse.json({ error: "TOP harus berupa 0–365 hari." }, { status: 400 });
     if (name.length > 200 || phone.length > 30 || !/^\S+@\S+\.\S+$/.test(email)) {
       return NextResponse.json({ error: "Data vendor tidak valid." }, { status: 400 });
+    }
+    if (
+      !Array.isArray(availablePositionCodes)
+      || availablePositionCodes.some((code) => typeof code !== "string" || !validPositionCodes.has(code))
+      || new Set(availablePositionCodes).size !== availablePositionCodes.length
+    ) {
+      return NextResponse.json({ error: "Daftar jabatan yang boleh disediakan vendor tidak valid." }, { status: 400 });
     }
     const [existingUser, existingVendor] = await Promise.all([
       prisma.user.findUnique({ where: { email }, select: { id: true } }),
       prisma.vendor.findFirst({ where: { email }, select: { id: true } }),
     ]);
     if (existingUser || existingVendor) return NextResponse.json({ error: "Email sudah digunakan." }, { status: 409 });
-    const vendor = await prisma.vendor.create({ data: { name, email, phone, paymentTermsDays, status: "PENDING" } });
+    const vendor = await prisma.vendor.create({
+      data: {
+        name,
+        email,
+        phone,
+        paymentTermsDays,
+        availablePositionCodes: JSON.stringify(availablePositionCodes),
+        status: "PENDING",
+      },
+    });
     return NextResponse.json(vendor, { status: 201 });
   } catch (error) {
     console.error("Vendor POST error:", error);
