@@ -8,37 +8,36 @@ datasource db {
 }
 
 model User {
-  id                       String        @id @default(cuid())
-  email                    String        @unique(map: "User_email_key")
+  id                       String             @id @default(cuid())
+  email                    String             @unique(map: "User_email_key")
   password                 String
-  initialPasswordEncrypted String?       @db.Text
+  initialPasswordEncrypted String?            @db.Text
   name                     String
-  role                     String // MITRA, VENDOR, VM, FINANCE, SM, GM, COO
-  status                   String        @default("ACTIVE") // ACTIVE, INACTIVE, PENDING
+  role                     String
+  status                   String             @default("ACTIVE")
   phone                    String?
-  avatar                   String?       @db.LongText
+  avatar                   String?            @db.LongText
   vendorId                 String?
-  vendor                   Vendor?       @relation(fields: [vendorId], references: [id], map: "User_vendorId_fkey")
+  createdAt                DateTime           @default(now())
+  updatedAt                DateTime           @updatedAt
+  handledAccountReqs       AccountRequest[]   @relation("AccountRequestHandler")
+  accountRequests          AccountRequest[]   @relation("AccountRequestCreator")
+  handledApprovals         Approval[]         @relation("ApprovalHandler")
+  sentApprovals            Approval[]         @relation("ApprovalCreator")
+  attendances              Attendance[]
+  attendanceAppeals        AttendanceAppeal[]
   mitraProfile             MitraProfile?
-  createdAt                DateTime      @default(now())
-  updatedAt                DateTime      @updatedAt
+  osRequests               OSRequest[]        @relation("OSRequestCreator")
+  vendor                   Vendor?            @relation(fields: [vendorId], references: [id], map: "User_vendorId_fkey")
 
-  // Relations
-  attendances        Attendance[]
-  sentApprovals      Approval[]       @relation("ApprovalCreator")
-  handledApprovals   Approval[]       @relation("ApprovalHandler")
-  osRequests         OSRequest[]      @relation("OSRequestCreator")
-  accountRequests    AccountRequest[] @relation("AccountRequestCreator")
-  handledAccountReqs AccountRequest[] @relation("AccountRequestHandler")
-  attendanceAppeals  AttendanceAppeal[]
-
+  @@index([vendorId], map: "User_vendorId_fkey")
   @@map("user")
 }
 
 model Vendor {
-  id                     String    @id @default(cuid())
+  id                     String             @id @default(cuid())
   name                   String
-  address                String?   @db.Text
+  address                String?            @db.Text
   phone                  String?
   email                  String?
   npwp                   String?
@@ -47,110 +46,110 @@ model Vendor {
   bankAccountName        String?
   bankAccountNumber      String?
   companyTaxStatus       String?
-  managementFeeRate      Float     @default(0.035)
-  paymentTermsDays       Int       @default(30)
-  availablePositionCodes String?   @db.Text
-  servicePricing         String?   @db.LongText
-  status                 String    @default("PENDING") // PENDING, ACTIVE, INACTIVE
-  removalReason          String?   @db.Text
+  managementFeeRate      Float              @default(0.035)
+  paymentTermsDays       Int                @default(30)
+  availablePositionCodes String?            @db.Text
+  servicePricing         String?            @db.LongText
+  status                 String             @default("PENDING")
+  removalReason          String?            @db.Text
   removedAt              DateTime?
-  createdAt              DateTime  @default(now())
-  updatedAt              DateTime  @default(now()) @updatedAt
-
-  users         User[]
-  mitraProfiles MitraProfile[]
-  employees     VendorEmployee[]
-  claims        Claim[]
-  invoices      Invoice[]
-  attendanceAppeals    AttendanceAppeal[]
-  osRequests           OSRequest[]        @relation("OSRequestVendor")
-  osRequestAssignments OSRequestVendor[]
-  candidates           Candidate[]
+  createdAt              DateTime           @default(now())
+  updatedAt              DateTime           @default(now()) @updatedAt
+  attendanceAppeals      AttendanceAppeal[]
+  candidates             Candidate[]
+  claims                 Claim[]
+  invoices               Invoice[]
+  mitraProfiles          MitraProfile[]
+  osRequests             OSRequest[]        @relation("OSRequestVendor")
+  osRequestAssignments   OSRequestVendor[]
+  users                  User[]
+  employees              VendorEmployee[]
 
   @@map("vendor")
 }
 
 model MitraProfile {
-  id                String    @id @default(cuid())
-  userId            String    @unique(map: "MitraProfile_userId_key")
-  user              User      @relation(fields: [userId], references: [id], map: "MitraProfile_userId_fkey")
-  vendorId          String
-  vendor            Vendor    @relation(fields: [vendorId], references: [id], map: "MitraProfile_vendorId_fkey")
-  idMitraOs         String?
-  nik               String?
-  waktuKerja        String?
-  tempatLahir       String?
-  tanggalLahir      DateTime?
-  alamat            String?   @db.Text
-  kelurahan         String?
-  kecamatan         String?
-  kabKota           String?
-  provinsi          String?
-  domisiliSesuaiKtp Boolean   @default(true)
-  domisiliAlamat    String?   @db.Text
-  domisiliKelurahan String?
-  domisiliKecamatan String?
-  domisiliKabKota   String?
-  domisiliProvinsi  String?
-  dokumenDeadlineAt DateTime?
-  skbnDeadlineAt    DateTime?
-  noBpjs            String?
-  noRekening        String?
-  namaBank          String?
-  fotoKtp           String?   @db.LongText
-  jenisSim          String?
-  noSim             String?
-  fotoSim           String?   @db.LongText
-  skck              String?   @db.LongText
-  fotoSelfie        String?   @db.LongText
-  faceDescriptor    String?   @db.Text
-  penempatan        String?
-  posisi            String?
-  startDate         DateTime?
-  endDate           DateTime?
-  status            String    @default("ACTIVE") // ACTIVE, INACTIVE, REPLACED
-  createdAt         DateTime  @default(now())
-  updatedAt         DateTime  @updatedAt
-
-  documents             MitraDocument[]
+  id                    String          @id @default(cuid())
+  userId                String          @unique(map: "MitraProfile_userId_key")
+  vendorId              String
+  idMitraOs             String?
+  nik                   String?
+  waktuKerja            String?
+  tempatLahir           String?
+  tanggalLahir          DateTime?
+  alamat                String?         @db.Text
+  kelurahan             String?
+  kecamatan             String?
+  kabKota               String?
+  provinsi              String?
+  domisiliSesuaiKtp     Boolean         @default(true)
+  domisiliAlamat        String?         @db.Text
+  domisiliKelurahan     String?
+  domisiliKecamatan     String?
+  domisiliKabKota       String?
+  domisiliProvinsi      String?
+  dokumenDeadlineAt     DateTime?
+  skbnDeadlineAt        DateTime?
+  noBpjs                String?
+  noRekening            String?
+  namaBank              String?
+  fotoKtp               String?         @db.LongText
+  jenisSim              String?
+  noSim                 String?
+  fotoSim               String?         @db.LongText
+  skck                  String?         @db.LongText
+  fotoSelfie            String?         @db.LongText
+  faceDescriptor        String?         @db.Text
+  penempatan            String?
+  posisi                String?
+  startDate             DateTime?
+  endDate               DateTime?
+  status                String          @default("ACTIVE")
+  createdAt             DateTime        @default(now())
+  updatedAt             DateTime        @updatedAt
   replacementCandidates Candidate[]     @relation("ReplacementTarget")
+  documents             MitraDocument[]
+  user                  User            @relation(fields: [userId], references: [id], map: "MitraProfile_userId_fkey")
+  vendor                Vendor          @relation(fields: [vendorId], references: [id], map: "MitraProfile_vendorId_fkey")
 
   @@index([idMitraOs], map: "MitraProfile_idMitraOs_idx")
+  @@index([vendorId], map: "MitraProfile_vendorId_fkey")
   @@map("mitraprofile")
 }
 
 model MitraDocument {
   id             String       @id @default(cuid())
   mitraProfileId String
-  mitraProfile   MitraProfile @relation(fields: [mitraProfileId], references: [id], onDelete: Cascade, map: "MitraDocument_mitraProfileId_fkey")
   name           String
   mimeType       String
   content        String       @db.LongText
-  reviewStatus   String       @default("APPROVED") // PENDING, APPROVED, REJECTED
+  reviewStatus   String       @default("APPROVED")
   viewedAt       DateTime?
   reviewedAt     DateTime?
   reviewNote     String?      @db.Text
   createdAt      DateTime     @default(now())
+  mitraProfile   MitraProfile @relation(fields: [mitraProfileId], references: [id], onDelete: Cascade, map: "MitraDocument_mitraProfileId_fkey")
 
   @@index([mitraProfileId], map: "MitraDocument_mitraProfileId_idx")
   @@map("mitradocument")
 }
 
 model AttendanceAppeal {
-  id         String   @id @default(cuid())
+  id         String    @id @default(cuid())
   vendorId   String
-  vendor     Vendor   @relation(fields: [vendorId], references: [id], map: "AttendanceAppeal_vendorId_fkey")
   userId     String
-  user       User     @relation(fields: [userId], references: [id], map: "AttendanceAppeal_userId_fkey")
   date       DateTime
   type       String
-  reason     String   @db.Text
-  evidence   String   @db.LongText
-  status     String   @default("PENDING") // PENDING, APPROVED, REJECTED, EXPIRED
+  reason     String    @db.Text
+  evidence   String    @db.LongText
+  status     String    @default("PENDING")
   reviewedBy String?
   reviewedAt DateTime?
-  reviewNote String?  @db.Text
-  createdAt  DateTime @default(now())
+  reviewNote String?   @db.Text
+  createdAt  DateTime  @default(now())
+  user       User      @relation(fields: [userId], references: [id], map: "AttendanceAppeal_userId_fkey")
+  vendor     Vendor    @relation(fields: [vendorId], references: [id], map: "AttendanceAppeal_vendorId_fkey")
+
   @@index([vendorId, status, date])
   @@index([userId, date])
   @@map("attendanceappeal")
@@ -159,11 +158,10 @@ model AttendanceAppeal {
 model Attendance {
   id                String    @id @default(cuid())
   userId            String
-  user              User      @relation(fields: [userId], references: [id], map: "Attendance_userId_fkey")
   date              DateTime  @default(now())
   checkIn           DateTime?
   checkOut          DateTime?
-  type              String    @default("HADIR") // HADIR, IZIN, SAKIT, ALPHA
+  type              String    @default("HADIR")
   fotoCheckIn       String?   @db.LongText
   fotoCheckOut      String?   @db.LongText
   latitude          Float?
@@ -173,21 +171,21 @@ model Attendance {
   note              String?   @db.Text
   createdAt         DateTime  @default(now())
   updatedAt         DateTime  @updatedAt
+  user              User      @relation(fields: [userId], references: [id], map: "Attendance_userId_fkey")
 
+  @@index([userId], map: "Attendance_userId_fkey")
   @@map("attendance")
 }
 
 model OSRequest {
-  id                String    @id @default(cuid())
-  type              String // PENAMBAHAN, PERGANTIAN, PENGURANGAN
-  status            String    @default("PENDING") // PENDING, APPROVED_GM, APPROVED_COO, VENDOR_SELECTED, WAITING_SELECTION, WAITING_ACTIVATION, NOT_SELECTED, COMPLETED, REJECTED
+  id                String            @id @default(cuid())
+  type              String
+  status            String            @default("PENDING")
   requesterId       String
-  requester         User      @relation("OSRequestCreator", fields: [requesterId], references: [id], map: "OSRequest_requesterId_fkey")
   vendorId          String?
-  vendor            Vendor?   @relation("OSRequestVendor", fields: [vendorId], references: [id], map: "OSRequest_vendorId_fkey")
   vendorNotifiedAt  DateTime?
   vendorSubmittedAt DateTime?
-  jumlah            Int       @default(1)
+  jumlah            Int               @default(1)
   tanggalMulaiKerja DateTime?
   idPergantian      String?
   idMitraOs         String?
@@ -195,29 +193,32 @@ model OSRequest {
   posisi            String?
   penempatan        String?
   waktuKerja        String?
-  alasan            String?   @db.Text
-  catatan           String?   @db.Text
-  createdAt         DateTime  @default(now())
-  updatedAt         DateTime  @updatedAt
-
+  alasan            String?           @db.Text
+  catatan           String?           @db.Text
+  createdAt         DateTime          @default(now())
+  updatedAt         DateTime          @updatedAt
   approvals         Approval[]
   candidates        Candidate[]
+  requester         User              @relation("OSRequestCreator", fields: [requesterId], references: [id], map: "OSRequest_requesterId_fkey")
+  vendor            Vendor?           @relation("OSRequestVendor", fields: [vendorId], references: [id], map: "OSRequest_vendorId_fkey")
   vendorAssignments OSRequestVendor[]
 
+  @@index([requesterId], map: "OSRequest_requesterId_fkey")
+  @@index([vendorId], map: "OSRequest_vendorId_fkey")
   @@map("osrequest")
 }
 
 model OSRequestVendor {
   id          String    @id @default(cuid())
   osRequestId String
-  osRequest   OSRequest @relation(fields: [osRequestId], references: [id], onDelete: Cascade)
   vendorId    String
-  vendor      Vendor    @relation(fields: [vendorId], references: [id], onDelete: Cascade)
-  status      String    @default("OPEN") // OPEN, SUBMITTED, CLOSED, DECLINED
+  status      String    @default("OPEN")
   notifiedAt  DateTime  @default(now())
   submittedAt DateTime?
   createdAt   DateTime  @default(now())
   updatedAt   DateTime  @updatedAt
+  osRequest   OSRequest @relation(fields: [osRequestId], references: [id], onDelete: Cascade)
+  vendor      Vendor    @relation(fields: [vendorId], references: [id], onDelete: Cascade)
 
   @@unique([osRequestId, vendorId])
   @@index([vendorId, status])
@@ -227,26 +228,27 @@ model OSRequestVendor {
 model Approval {
   id          String    @id @default(cuid())
   osRequestId String
-  osRequest   OSRequest @relation(fields: [osRequestId], references: [id], map: "Approval_osRequestId_fkey")
   approverId  String
-  approver    User      @relation("ApprovalHandler", fields: [approverId], references: [id], map: "Approval_approverId_fkey")
   creatorId   String
-  creator     User      @relation("ApprovalCreator", fields: [creatorId], references: [id], map: "Approval_creatorId_fkey")
-  level       String // GM, COO
-  status      String    @default("PENDING") // PENDING, APPROVED, REJECTED
+  level       String
+  status      String    @default("PENDING")
   catatan     String?   @db.Text
   createdAt   DateTime  @default(now())
   updatedAt   DateTime  @updatedAt
+  approver    User      @relation("ApprovalHandler", fields: [approverId], references: [id], map: "Approval_approverId_fkey")
+  creator     User      @relation("ApprovalCreator", fields: [creatorId], references: [id], map: "Approval_creatorId_fkey")
+  osRequest   OSRequest @relation(fields: [osRequestId], references: [id], map: "Approval_osRequestId_fkey")
 
+  @@index([approverId], map: "Approval_approverId_fkey")
+  @@index([creatorId], map: "Approval_creatorId_fkey")
+  @@index([osRequestId], map: "Approval_osRequestId_fkey")
   @@map("approval")
 }
 
 model Candidate {
   id                        String          @id @default(cuid())
   osRequestId               String
-  osRequest                 OSRequest       @relation(fields: [osRequestId], references: [id])
   vendorId                  String?
-  vendor                    Vendor?         @relation(fields: [vendorId], references: [id], map: "Candidate_vendorId_fkey")
   name                      String
   nik                       String?
   fotoKtp                   String?         @db.LongText
@@ -266,7 +268,6 @@ model Candidate {
   fotoSeluruhBadan          String?         @db.LongText
   formInterview             String?         @db.LongText
   hasilTesMengemudi         String?         @db.LongText
-  // Legacy columns retained so schema sync preserves historical data; unused by the application.
   discType                  String?
   discReport                String?         @db.LongText
   domisiliSesuaiKtp         Boolean         @default(true)
@@ -280,23 +281,28 @@ model Candidate {
   namaBank                  String?
   noRekening                String?
   accountRequestId          String?         @unique(map: "Candidate_accountRequestId_key")
-  accountRequest            AccountRequest? @relation(fields: [accountRequestId], references: [id], map: "Candidate_accountRequestId_fkey")
   vendorEmployeeId          String?
-  vendorEmployee            VendorEmployee? @relation(fields: [vendorEmployeeId], references: [id], onDelete: SetNull, map: "Candidate_vendorEmployeeId_fkey")
   replacementMitraProfileId String?
-  replacementMitraProfile   MitraProfile?   @relation("ReplacementTarget", fields: [replacementMitraProfileId], references: [id], onDelete: SetNull, map: "Candidate_replacementMitraProfileId_fkey")
-  status                    String          @default("KANDIDAT") // KANDIDAT, TERPILIH, DITOLAK, ACTIVATED
+  status                    String          @default("KANDIDAT")
   alasanKeputusan           String?         @db.Text
   createdAt                 DateTime        @default(now())
   updatedAt                 DateTime        @updatedAt
+  accountRequest            AccountRequest? @relation(fields: [accountRequestId], references: [id], map: "Candidate_accountRequestId_fkey")
+  replacementMitraProfile   MitraProfile?   @relation("ReplacementTarget", fields: [replacementMitraProfileId], references: [id], map: "Candidate_replacementMitraProfileId_fkey")
+  vendorEmployee            VendorEmployee? @relation(fields: [vendorEmployeeId], references: [id], map: "Candidate_vendorEmployeeId_fkey")
+  vendor                    Vendor?         @relation(fields: [vendorId], references: [id], map: "Candidate_vendorId_fkey")
+  osRequest                 OSRequest       @relation(fields: [osRequestId], references: [id])
 
+  @@index([replacementMitraProfileId], map: "Candidate_replacementMitraProfileId_fkey")
+  @@index([vendorEmployeeId], map: "Candidate_vendorEmployeeId_fkey")
+  @@index([vendorId], map: "Candidate_vendorId_fkey")
+  @@index([osRequestId], map: "candidate_osRequestId_fkey")
   @@map("candidate")
 }
 
 model VendorEmployee {
   id                String      @id @default(cuid())
   vendorId          String
-  vendor            Vendor      @relation(fields: [vendorId], references: [id], onDelete: Cascade, map: "VendorEmployee_vendorId_fkey")
   name              String
   nik               String
   fotoKtp           String      @db.LongText
@@ -321,6 +327,7 @@ model VendorEmployee {
   createdAt         DateTime    @default(now())
   updatedAt         DateTime    @updatedAt
   candidates        Candidate[]
+  vendor            Vendor      @relation(fields: [vendorId], references: [id], onDelete: Cascade, map: "VendorEmployee_vendorId_fkey")
 
   @@index([vendorId, status], map: "VendorEmployee_vendorId_status_idx")
   @@index([email], map: "VendorEmployee_email_idx")
@@ -329,82 +336,87 @@ model VendorEmployee {
 
 model AccountRequest {
   id          String     @id @default(cuid())
-  type        String // VENDOR, MITRA
+  type        String
   name        String
   email       String
   phone       String?
   vendorId    String?
   requesterId String
-  requester   User       @relation("AccountRequestCreator", fields: [requesterId], references: [id], map: "AccountRequest_requesterId_fkey")
   handlerId   String?
-  handler     User?      @relation("AccountRequestHandler", fields: [handlerId], references: [id], map: "AccountRequest_handlerId_fkey")
-  status      String     @default("PENDING") // WAITING_SELECTION, PENDING, APPROVED, REJECTED, ACTIVATED
+  status      String     @default("PENDING")
   catatan     String?    @db.Text
-  candidate   Candidate?
   createdAt   DateTime   @default(now())
   updatedAt   DateTime   @updatedAt
+  handler     User?      @relation("AccountRequestHandler", fields: [handlerId], references: [id], map: "AccountRequest_handlerId_fkey")
+  requester   User       @relation("AccountRequestCreator", fields: [requesterId], references: [id], map: "AccountRequest_requesterId_fkey")
+  candidate   Candidate?
 
+  @@index([handlerId], map: "AccountRequest_handlerId_fkey")
+  @@index([requesterId], map: "AccountRequest_requesterId_fkey")
   @@map("accountrequest")
 }
 
 model Claim {
   id          String   @id @default(cuid())
   vendorId    String
-  vendor      Vendor   @relation(fields: [vendorId], references: [id], map: "Claim_vendorId_fkey")
-  bulan       String // format: YYYY-MM
-  jenisClaim  String // GAJI, BPJS, LEMBUR, TRANSPORT, etc.
+  bulan       String
+  jenisClaim  String
   jumlahMitra Int
   nominal     Float
-  status      String   @default("DRAFT") // DRAFT, SUBMITTED, APPROVED, REJECTED
+  status      String   @default("DRAFT")
   catatan     String?  @db.Text
   dokumen     String?  @db.LongText
   dokumenNama String?
   invoiceId   String?
-  invoice     Invoice? @relation(fields: [invoiceId], references: [id], onDelete: SetNull, map: "Claim_invoiceId_fkey")
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
+  invoice     Invoice? @relation(fields: [invoiceId], references: [id], map: "Claim_invoiceId_fkey")
+  vendor      Vendor   @relation(fields: [vendorId], references: [id], map: "Claim_vendorId_fkey")
 
+  @@index([invoiceId], map: "Claim_invoiceId_fkey")
+  @@index([vendorId], map: "Claim_vendorId_fkey")
   @@map("claim")
 }
 
 model Invoice {
-  id                 String    @id @default(cuid())
-  vendorId           String
-  vendor             Vendor    @relation(fields: [vendorId], references: [id], map: "Invoice_vendorId_fkey")
-  nomorInvoice       String    @unique(map: "Invoice_nomorInvoice_key")
-  bulan              String // format: YYYY-MM
-  totalAmount        Float
-  status             String    @default("DRAFT") // DRAFT, SUBMITTED, VERIFIED, PAID
-  tanggalJatuhTempo  DateTime?
-  catatan            String?   @db.Text
-  dokumen            String?   @db.LongText
-  dokumenNama        String?
-  fakturPajak        String?   @db.LongText
-  fakturPajakNama    String?
+  id                    String    @id @default(cuid())
+  vendorId              String
+  nomorInvoice          String    @unique(map: "Invoice_nomorInvoice_key")
+  bulan                 String
+  totalAmount           Float
+  status                String    @default("DRAFT")
+  tanggalJatuhTempo     DateTime?
+  catatan               String?   @db.Text
+  dokumen               String?   @db.LongText
+  dokumenNama           String?
+  fakturPajak           String?   @db.LongText
+  fakturPajakNama       String?
   fakturPajakUploadedAt DateTime?
-  buktiTransfer      String?   @db.LongText
-  buktiTransferNama  String?
-  periodeMulai       DateTime?
-  periodeAkhir       DateTime?
-  detailSnapshot     String?   @db.LongText
-  biayaVendor        Float     @default(0)
-  managementFeeRate  Float     @default(0.035)
-  managementFee      Float     @default(0)
-  totalKlaim         Float     @default(0)
-  ppn                Float     @default(0)
-  pph                Float     @default(0)
-  totalTagihan       Float     @default(0)
-  statusPembayaran   String    @default("UNPAID")
-  nominalPembayaran  Float?
-  tanggalPembayaran  DateTime?
-  catatanPembayaran  String?   @db.Text
-  publishedAt        DateTime?
-  cancelledAt        DateTime?
-  cancellationReason String?   @db.Text
-  changeHistory      String?   @db.LongText
-  claims             Claim[]
-  createdAt          DateTime  @default(now())
-  updatedAt          DateTime  @updatedAt
+  buktiTransfer         String?   @db.LongText
+  buktiTransferNama     String?
+  periodeMulai          DateTime?
+  periodeAkhir          DateTime?
+  detailSnapshot        String?   @db.LongText
+  biayaVendor           Float     @default(0)
+  managementFeeRate     Float     @default(0.035)
+  managementFee         Float     @default(0)
+  totalKlaim            Float     @default(0)
+  ppn                   Float     @default(0)
+  pph                   Float     @default(0)
+  totalTagihan          Float     @default(0)
+  statusPembayaran      String    @default("UNPAID")
+  nominalPembayaran     Float?
+  tanggalPembayaran     DateTime?
+  catatanPembayaran     String?   @db.Text
+  publishedAt           DateTime?
+  cancelledAt           DateTime?
+  cancellationReason    String?   @db.Text
+  changeHistory         String?   @db.LongText
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
+  claims                Claim[]
+  vendor                Vendor    @relation(fields: [vendorId], references: [id], map: "Invoice_vendorId_fkey")
 
+  @@index([vendorId], map: "Invoice_vendorId_fkey")
   @@map("invoice")
 }
